@@ -15,9 +15,24 @@ enum Theme {
     /// Black in light mode, white in dark mode. Titles and text.
     static let ink = adaptive(light: 0, dark: 1)
     /// Hairlines around cards and fields.
-    static let line = adaptive(light: 0.88, dark: 0.23)
+    /// See-through, so they show on the Warm background too.
+    static var line: Color {
+        #if os(iOS)
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.23) : UIColor(white: 0, alpha: 0.12) })
+        #else
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(white: 1, alpha: 0.13) : NSColor(white: 0, alpha: 0.12)
+        })
+        #endif
+    }
     /// The bars in graphs.
     static let graph = Color(red: 0.36, green: 0.59, blue: 0.64)
+
+    /// The mark's colors, from the light and dark app icons.
+    static let markSun = adaptive(light: (0.910, 0.725, 0.392), dark: (0.929, 0.800, 0.561))
+    static let markWater = adaptive(light: (0.369, 0.592, 0.643), dark: (0.561, 0.702, 0.729))
+    static let markLoop = adaptive(light: (0.122, 0.220, 0.275), dark: (0.949, 0.941, 0.910))
 
     /// White in light mode. In dark mode it's the system's own background:
     /// black on iPhone, dark gray on the Mac.
@@ -85,6 +100,27 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Minimal, Warm
+
+/// The look behind the content, in light, dark and system alike. Warm brings
+/// back the earlier design's background, breathing circle and tags.
+enum Style: String, CaseIterable, Identifiable {
+    case minimal, warm
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+
+    static let softYellow = Color(red: 0.93, green: 0.80, blue: 0.56)
+
+    /// Warm's soft fade: sand to water in light mode, deep water in dark mode.
+    static func warmFade(dark: Bool) -> LinearGradient {
+        LinearGradient(colors: dark
+                       ? [Color(red: 0.129, green: 0.224, blue: 0.290), Color(red: 0.071, green: 0.125, blue: 0.165)]
+                       : [Color(red: 0.95, green: 0.94, blue: 0.91), Color(red: 0.84, green: 0.89, blue: 0.89)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+}
+
 // MARK: - Type
 
 /// Type scale: medium-weight titles, regular body text with a little extra
@@ -126,7 +162,7 @@ extension View {
     }
 }
 
-// MARK: - Buttons and toggles
+// MARK: - Buttons
 
 /// Solid teal with a white label.
 struct InkButtonStyle: ButtonStyle {
@@ -168,37 +204,20 @@ extension ButtonStyle where Self == OutlineButtonStyle {
     static var outline: OutlineButtonStyle { OutlineButtonStyle() }
 }
 
-/// A teal switch with a white knob, the same on iPhone and Mac.
-struct InkToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack {
-            configuration.label
-            Spacer(minLength: 12)
-            Button {
-                withAnimation(.snappy(duration: 0.2)) { configuration.isOn.toggle() }
-            } label: {
-                Capsule()
-                    .fill(configuration.isOn ? Theme.teal : Color.secondary.opacity(0.3))
-                    .frame(width: 50, height: 30)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                        Circle()
-                            .fill(Color.white)
-                            .padding(3)
-                    }
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-        .accessibilityRepresentation {
-            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
-        }
-    }
-}
-
 // MARK: - Shared pieces
 
+/// The background of every screen, in the chosen style.
 struct Paper: View {
-    var body: some View { Theme.paper.ignoresSafeArea() }
+    @AppStorage(SettingsKey.style) private var style: Style = .minimal
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            Theme.paper
+            if style == .warm { Style.warmFade(dark: scheme == .dark) }
+        }
+        .ignoresSafeArea()
+    }
 }
 
 /// Rows in an outlined card, with a hairline between them.
@@ -275,14 +294,18 @@ struct LineField: View {
 }
 
 /// A slowly breathing circle: four seconds in, four seconds out.
+/// Warm fills it with the soft yellow of the earlier design.
 struct BreathingCircle: View {
+    @AppStorage(SettingsKey.style) private var style: Style = .minimal
     @State private var expanded = false
 
     var body: some View {
         Circle()
             .fill(
-                RadialGradient(colors: [Theme.ink.opacity(0.28), Theme.ink.opacity(0.05)],
-                               center: .center, startRadius: 4, endRadius: 110)
+                RadialGradient(colors: style == .warm
+                               ? [Style.softYellow.opacity(0.55), Theme.teal.opacity(0.15)]
+                               : [Theme.ink.opacity(0.28), Theme.ink.opacity(0.05)],
+                               center: .center, startRadius: 4, endRadius: style == .warm ? 120 : 110)
             )
             .frame(width: 200, height: 200)
             .scaleEffect(expanded ? 1.0 : 0.55)
@@ -294,13 +317,16 @@ struct BreathingCircle: View {
 
 struct CapsuleTag: View {
     let text: String
+    @AppStorage(SettingsKey.style) private var style: Style = .minimal
+
     var body: some View {
         Text(text)
             .font(.lfLabel)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
-            .foregroundStyle(Theme.ink)
+            .background(style == .warm ? Theme.tealLabel.opacity(0.12) : .clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(style == .warm ? .clear : Theme.line, lineWidth: 1))
+            .foregroundStyle(style == .warm ? Theme.tealLabel : Theme.ink)
     }
 }
 

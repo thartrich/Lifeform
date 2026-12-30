@@ -8,6 +8,7 @@ import ServiceManagement
 
 enum SettingsKey {
     static let appearance = "appearance"
+    static let style = "style"
     static let onboarded = "onboarded"
     static let values = "values"
     static let rhythm = "rhythm"

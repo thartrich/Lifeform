@@ -69,13 +69,11 @@ struct IntroView: View {
         switch page {
         case 0:
             VStack(alignment: .leading, spacing: 20) {
-                LifeformMark()
-                    .fill(Theme.ink)
-                    .frame(width: 120, height: 120 / LifeformMark.aspectRatio)
+                LifeformColorMark()
+                    .frame(width: 120)
                     .padding(.vertical, 28)
-                    .accessibilityHidden(true)
                 Text("What it's for").eyebrow()
-                Text("Live the life\nyou mean to.").font(.lfDisplay)
+                IntroHeadline("Live the life you mean to.")
                 Text("Lifeform is where you set an intention, then act on it through your life. You decide what a life best lived looks like.")
                     .font(.lfTitle3)
                     .fontWeight(.regular)
@@ -85,18 +83,18 @@ struct IntroView: View {
         case 1:
             VStack(alignment: .leading, spacing: 20) {
                 Text("How it works").eyebrow()
-                Text("Set it. Live it.\nLook back.").font(.lfDisplay)
+                IntroHeadline("Set it. Live it. Look back.")
                 VStack(alignment: .leading, spacing: 28) {
                     IntroRow(title: "Set one intention",
-                             detail: "Spend a few quiet minutes with your principles, then choose one thing to carry.") {
+                             detail: "Choose one thing to carry today.") {
                         Image(systemName: "sunrise")
                     }
                     IntroRow(title: "Live it",
-                             detail: "Close the app and go. Your season's commitment keeps the direction.") {
+                             detail: "Close the app and go. Your season keeps the direction.") {
                         Image(systemName: "leaf")
                     }
                     IntroRow(title: "Look back",
-                             detail: "Say whether you carried it, what gave you energy and what drained it. There are no scores or streaks.") {
+                             detail: "Say how it went. No scores, no streaks.") {
                         Image(systemName: "book.closed")
                     }
                 }
@@ -105,7 +103,7 @@ struct IntroView: View {
         default:
             VStack(alignment: .leading, spacing: 20) {
                 Text("What to do first").eyebrow()
-                Text("Start with\nthree things.").font(.lfDisplay)
+                IntroHeadline("Start with three things.")
                 VStack(alignment: .leading, spacing: 28) {
                     IntroRow(title: "Say what you live by",
                              detail: "What you value, and a principle or two in your own words.") { Text("1") }
@@ -146,6 +144,26 @@ struct IntroView: View {
     }
 }
 
+/// A headline on one line. On iPhone it's a step smaller than the other display
+/// titles so it fits. Only the largest accessibility text sizes may wrap.
+struct IntroHeadline: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            #if os(iOS)
+            .font(.title.weight(.heavy))
+            #else
+            .font(.lfDisplay)
+            #endif
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(0.7)
+    }
+}
+
 /// A symbol or number beside a short title and a line of detail.
 struct IntroRow<Mark: View>: View {
     let title: String
@@ -155,8 +173,8 @@ struct IntroRow<Mark: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             mark
-                .font(.lfTitle3)
-                .foregroundStyle(Theme.ink)
+                .font(.lfTitle3.weight(.bold))
+                .foregroundStyle(Theme.tealLabel)
                 .frame(width: 28, alignment: .leading)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {

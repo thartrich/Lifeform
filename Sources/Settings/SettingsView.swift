@@ -55,7 +55,9 @@ struct SettingsView: View {
             .background(Paper())
             .navigationTitle("Settings")
         }
-        .toggleStyle(InkToggleStyle())
+        #if os(macOS)
+        .environment(\.inSettingsWindow, true)
+        #endif
         .tint(Theme.tealLabel)
         .onChange(of: appearance) { _, choice in choice.apply() }
         .onChange(of: rhythm) { reachChanged() }
@@ -87,11 +89,11 @@ struct SettingsView: View {
                 ? "Look back reminders quote the intention you set. If you're away for a while, reminders stop by themselves."
                 : "Lifeform sends nothing and waits for you.") {
             CardGroup {
-                Toggle("Reach out to me", isOn: $reachOut)
+                switchRow("Reach out to me", $reachOut)
                 if reachOut {
-                    Toggle(rhythm == .daily ? "Morning" : "Set an intention", isOn: $scheduledOn)
+                    switchRow(rhythm == .daily ? "Morning" : "Set an intention", $scheduledOn)
                     if scheduledOn { timeRow("At", hour: $hour, minute: $minute) }
-                    Toggle(rhythm == .daily ? "Evening" : "Look back", isOn: $lookBackOn)
+                    switchRow(rhythm == .daily ? "Evening" : "Look back", $lookBackOn)
                     if lookBackOn { timeRow("At", hour: $lookBackHour, minute: $lookBackMinute) }
                 }
             }
@@ -123,7 +125,7 @@ struct SettingsView: View {
     private var macSection: some View {
         section("This Mac", footer: "Happens the first time you get onto your Mac, only if you haven't set an intention yet. Keep Lifeform open at login so it can notice.") {
             CardGroup {
-                Toggle("When I first unlock my Mac", isOn: $nudgeOnUnlock)
+                switchRow("When I first unlock my Mac", $nudgeOnUnlock)
                 if nudgeOnUnlock {
                     row("Then") {
                         Picker("Then", selection: $unlockOpensPractice) {
@@ -131,13 +133,13 @@ struct SettingsView: View {
                             Text("Send a notification").tag(false)
                         }
                     }
-                    Toggle("Only in the morning", isOn: $limitToMorning)
+                    switchRow("Only in the morning", $limitToMorning)
                     if limitToMorning {
                         row("Morning starts") { hourPicker("Morning starts", $startHour, 3..<12) }
                         row("Morning ends") { hourPicker("Morning ends", $endHour, 9..<18) }
                     }
                 }
-                Toggle("Open at login", isOn: $launchAtLogin)
+                switchRow("Open at login", $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, on in setLaunchAtLogin(on) }
             }
         }
@@ -192,6 +194,15 @@ struct SettingsView: View {
         }
     }
 
+    /// Apple's own switch at the end of the row, in the app's teal.
+    private func switchRow(_ title: String, _ isOn: Binding<Bool>) -> some View {
+        row(title) {
+            Toggle(title, isOn: isOn)
+                .toggleStyle(.switch)
+                .tint(Theme.teal)
+        }
+    }
+
     private func weekdayPicker(_ title: String, _ selection: Binding<Int>) -> some View {
         Picker(title, selection: selection) {
             ForEach(1...7, id: \.self) { Text(Calendar.current.weekdaySymbols[$0 - 1]).tag($0) }
@@ -221,11 +232,79 @@ struct SettingsView: View {
     }
 }
 
-/// Three small pages: white, black, and half of each.
+private struct InSettingsWindowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// True for screens opened inside the Mac's Settings window.
+    var inSettingsWindow: Bool {
+        get { self[InSettingsWindowKey.self] }
+        set { self[InSettingsWindowKey.self] = newValue }
+    }
+}
+
+/// The Mac centers every toolbar button in a Settings window, the back button
+/// included. There, this puts Back on the left, in line with the content, and
+/// anything else on the right. Everywhere else it changes nothing.
+struct SettingsWindowBar<Trailing: View>: ViewModifier {
+    @ViewBuilder let trailing: Trailing
+
+    @Environment(\.inSettingsWindow) private var inSettingsWindow
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        if inSettingsWindow {
+            content
+                .navigationBarBackButtonHidden(true)
+                .safeAreaBar(edge: .top) {
+                    HStack {
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.lfBodyMedium)
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 18, height: 18)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .keyboardShortcut("[")
+                        .accessibilityLabel("Back")
+                        Spacer()
+                        trailing
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+                }
+        } else {
+            content
+        }
+    }
+}
+
+/// Three small pages: white, black, and half of each. Under them, the style.
 struct AppearancePicker: View {
     @Binding var selection: Appearance
+    @AppStorage(SettingsKey.style) private var style: Style = .minimal
 
     var body: some View {
+        VStack(spacing: 18) {
+            pages
+            Rectangle().fill(Theme.line).frame(height: 1)
+            HStack {
+                Text("Style")
+                Spacer(minLength: 12)
+                Picker("Style", selection: $style) {
+                    ForEach(Style.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+        .card()
+    }
+
+    private var pages: some View {
         HStack {
             ForEach(Appearance.allCases) { option in
                 let isOn = selection == option
@@ -250,13 +329,21 @@ struct AppearancePicker: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .card()
+    }
+
+    @ViewBuilder
+    private func paper(dark: Bool) -> some View {
+        if style == .warm {
+            Style.warmFade(dark: dark)
+        } else {
+            dark ? Color.black : Color.white
+        }
     }
 
     private func page(_ option: Appearance) -> some View {
         HStack(spacing: 0) {
-            option == .dark ? Color.black : Color.white
-            option == .light ? Color.white : Color.black
+            paper(dark: option == .dark)
+            paper(dark: option != .light)
         }
         .frame(width: 64, height: 86)
         .overlay(alignment: .topLeading) {

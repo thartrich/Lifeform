@@ -20,6 +20,7 @@ struct PrincipleListView: View {
             }
             .column()
         }
+        .modifier(SettingsWindowBar { EmptyView() })
         .scrollEdgeEffectStyle(.soft, for: .top)
         .background(Paper())
         .navigationTitle("Principles")
@@ -167,6 +168,7 @@ struct PrincipleEditView: View {
     let onSave: (Principle) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.inSettingsWindow) private var inSettingsWindow
     @State private var title: String
     @State private var line: String
     @State private var questions: [String]
@@ -203,12 +205,21 @@ struct PrincipleEditView: View {
             }
             .column()
         }
+        .modifier(SettingsWindowBar {
+            Button("Save", action: save)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(Theme.teal)
+                .disabled(title.trimmed.isEmpty)
+        })
         .scrollEdgeEffectStyle(.soft, for: .top)
         .background(Paper())
         .navigationTitle(principle == nil ? "New principle" : "Principle")
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save", action: save).tint(Theme.teal).disabled(title.trimmed.isEmpty)
+            if !inSettingsWindow {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save).tint(Theme.teal).disabled(title.trimmed.isEmpty)
+                }
             }
         }
         .confirmationDialog("Let this principle go?", isPresented: $confirmRemove, titleVisibility: .visible) {
