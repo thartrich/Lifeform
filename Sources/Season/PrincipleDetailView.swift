@@ -52,6 +52,8 @@ struct PrincipleDetailView: View {
     private func details(of principle: Principle) -> some View {
         VStack(alignment: .leading, spacing: 28) {
             VStack(alignment: .leading, spacing: 10) {
+                PrincipleIcon(symbol: store.icons[principle.id] ?? SymbolMatcher.fallback, size: 48)
+                    .padding(.bottom, 6)
                 Text(principle.title).font(.title.weight(.heavy))
                 if !principle.line.isEmpty {
                     Text(principle.line)

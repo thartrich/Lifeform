@@ -92,7 +92,9 @@ struct TodayView: View {
                     .lineSpacing(3)
             }
         }
-        .card()
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SoftFill())
     }
 
     /// In place of the list until there's a principle to show.
@@ -108,26 +110,33 @@ struct TodayView: View {
                 .buttonStyle(.outline)
                 .padding(.top, 4)
         }
-        .card()
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SoftFill())
     }
 
     /// A card each, two across where there's room. Each opens into more.
     private var principlesList: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let icons = PrincipleStore.shared.icons
+        return VStack(alignment: .leading, spacing: 16) {
             Text("Principles")
                 .eyebrow()
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)],
                       alignment: .leading, spacing: 12) {
                 ForEach(PrincipleStore.shared.all) { principle in
-                    Button { principleSheet = .detail(principle) } label: { card(for: principle) }
-                        .buttonStyle(.plain)
+                    Button { principleSheet = .detail(principle) } label: {
+                        card(for: principle, icon: icons[principle.id] ?? SymbolMatcher.fallback)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
     }
 
-    private func card(for principle: Principle) -> some View {
+    private func card(for principle: Principle, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
+            PrincipleIcon(symbol: icon)
+                .padding(.bottom, 6)
             Text("\(principle.number). \(principle.title)")
                 .font(.lfTitle3.weight(.bold))
             if !principle.line.isEmpty {
@@ -140,7 +149,7 @@ struct TodayView: View {
         .foregroundStyle(Theme.ink)
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.line, lineWidth: 1))
+        .modifier(SoftFill())
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }

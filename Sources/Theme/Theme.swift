@@ -220,6 +220,25 @@ struct Paper: View {
     }
 }
 
+/// The soft fill of Today's cards: a very light gray on white, a slight lift
+/// in dark mode, and a lighter wash over Warm's colors.
+struct SoftFill: ViewModifier {
+    @AppStorage(SettingsKey.style) private var style: Style = .minimal
+    @Environment(\.colorScheme) private var scheme
+
+    private var fill: Color {
+        switch (style, scheme) {
+        case (_, .dark): Color.white.opacity(0.07)
+        case (.warm, _): Color.white.opacity(0.5)
+        default: Color.black.opacity(0.035)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.background(fill, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
 /// Rows in an outlined card, with a hairline between them.
 struct CardGroup<Content: View>: View {
     @ViewBuilder var content: Content

@@ -14,7 +14,12 @@ final class PrincipleStore {
 
     private static let key = "editedPrinciples"
 
+    private static let iconsKey = "principleIcons"
+
     private(set) var all: [Principle]
+    /// The symbols people picked themselves, by principle. These never change
+    /// on their own. Every other principle gets the closest match.
+    private(set) var pickedIcons: [String: String]
     private let isSaved: Bool
 
     /// An empty list that is never written to this device, for trying the
@@ -24,9 +29,11 @@ final class PrincipleStore {
     private init(isSaved: Bool = true) {
         self.isSaved = isSaved
         guard isSaved else {
+            pickedIcons = [:]
             all = []
             return
         }
+        pickedIcons = UserDefaults.standard.dictionary(forKey: Self.iconsKey) as? [String: String] ?? [:]
         if let data = UserDefaults.standard.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([Principle].self, from: data) {
             all = saved
@@ -64,6 +71,36 @@ final class PrincipleStore {
 
     func remove(id: String) {
         store(all.filter { $0.id != id })
+        pickIcon(nil, for: id)
+    }
+
+    /// Keeps the person's symbol, or goes back to matching when it's nil.
+    func pickIcon(_ symbol: String?, for id: String) {
+        guard pickedIcons[id] != symbol else { return }
+        pickedIcons[id] = symbol
+        if isSaved { UserDefaults.standard.set(pickedIcons, forKey: Self.iconsKey) }
+    }
+
+    /// A symbol for every principle. Matches avoid repeating one that's taken.
+    var icons: [String: String] {
+        var result = pickedIcons
+        var taken = Set(pickedIcons.values)
+        for principle in all where result[principle.id] == nil {
+            let symbol = Self.match(principle.title, principle.line, avoiding: taken)
+            result[principle.id] = symbol
+            taken.insert(symbol)
+        }
+        return result
+    }
+
+    /// The match for words still being written.
+    func suggestedIcon(for id: String?, title: String, line: String) -> String {
+        Self.match(title, line, avoiding: Set(icons.filter { $0.key != id }.values))
+    }
+
+    private static func match(_ title: String, _ line: String, avoiding taken: Set<String>) -> String {
+        let ranked = SymbolMatcher.ranked(title: title, line: line)
+        return ranked.first { !taken.contains($0) } ?? ranked.first ?? SymbolMatcher.fallback
     }
 
     /// Moves a principle one place up (-1) or down (+1).

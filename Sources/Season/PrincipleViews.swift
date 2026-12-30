@@ -179,6 +179,8 @@ struct PrincipleEditView: View {
     @State private var note: String
     @State private var line: String
     @State private var questions: [String]
+    @State private var pickedIcon: String?
+    @State private var iconLoaded = false
     @State private var confirmRemove = false
 
     init(principle: Principle?, onSave: @escaping (Principle) -> Void = { _ in }) {
@@ -196,6 +198,8 @@ struct PrincipleEditView: View {
                 LineField(label: "Name", prompt: "A few words", text: $title)
                 LineField(label: "The line you live by", prompt: "In your own words", text: $line)
                 LineField(label: "Where it comes from", prompt: "Optional. Shown when you practice it", text: $note)
+                IconPicker(picked: $pickedIcon,
+                           suggested: store.suggestedIcon(for: principle?.id, title: title, line: line))
 
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Questions it asks").eyebrow()
@@ -213,6 +217,11 @@ struct PrincipleEditView: View {
                 }
             }
             .column()
+        }
+        .onAppear {
+            guard !iconLoaded, let principle else { return }
+            iconLoaded = true
+            pickedIcon = store.pickedIcons[principle.id]
         }
         .modifier(ScreenBars(principle == nil ? "New principle" : "Principle") {
             SaveButton(canSave: !title.trimmed.isEmpty, action: save)
@@ -236,6 +245,7 @@ struct PrincipleEditView: View {
             note: note.trimmed.isEmpty ? nil : note.trimmed,
             questions: questions.map(\.trimmed).filter { !$0.isEmpty })
         store.save(saved)
+        store.pickIcon(pickedIcon, for: saved.id)
         onSave(saved)
         dismiss()
     }
