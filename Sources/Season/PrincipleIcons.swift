@@ -11,7 +11,8 @@ import AppKit
 /// distances. Apple Intelligence isn't needed.
 enum SymbolMatcher {
     /// Every symbol on offer that this system has.
-    static let symbols: [String] = catalog.map { $0.symbol }.filter(exists)
+    static let symbols: [String] = catalog.map(\.symbol).filter(exists)
+    private static let available = Set(symbols)
 
     /// When nothing comes close.
     static let fallback = "sparkles"
@@ -34,8 +35,10 @@ enum SymbolMatcher {
 
     /// A word in the name counts three times as much as one in the line.
     private static func byWords(_ titleWords: Set<String>, _ lineWords: Set<String>) -> [String] {
-        scored { entry in
-            let score = entry.words.intersection(titleWords).count * 3 + entry.words.intersection(lineWords).count
+        scored { choice in
+            let inTitle: Int = choice.words.intersection(titleWords).count
+            let inLine: Int = choice.words.intersection(lineWords).count
+            let score: Int = inTitle * 3 + inLine
             return score > 0 ? Double(score) : nil
         }
     }
@@ -44,9 +47,9 @@ enum SymbolMatcher {
         guard let embedding = NLEmbedding.wordEmbedding(for: .english) else { return [] }
         let known = found.filter { $0.count > 3 && !common.contains($0) && embedding.contains($0) }
         guard !known.isEmpty else { return [] }
-        return scored { entry in
+        return scored { choice in
             var closest = 2.0
-            for word in entry.words where embedding.contains(word) {
+            for word in choice.words where embedding.contains(word) {
                 for other in known { closest = min(closest, embedding.distance(between: word, and: other)) }
             }
             return closest < 1.1 ? 2 - closest : nil
@@ -55,12 +58,29 @@ enum SymbolMatcher {
 
     /// Highest first. Equal scores keep the catalog's order, so a principle
     /// gets the same symbol every time.
-    private static func scored(_ score: ((symbol: String, words: Set<String>)) -> Double?) -> [String] {
-        catalog.enumerated()
-            .filter { symbols.contains($0.element.symbol) }
-            .compactMap { index, entry in score(entry).map { (index: index, symbol: entry.symbol, score: $0) } }
-            .sorted { $0.score == $1.score ? $0.index < $1.index : $0.score > $1.score }
-            .map { $0.symbol }
+    private static func scored(_ score: (Choice) -> Double?) -> [String] {
+        var matches: [Match] = []
+        for (index, choice) in catalog.enumerated() where available.contains(choice.symbol) {
+            guard let value = score(choice) else { continue }
+            matches.append(Match(index: index, symbol: choice.symbol, score: value))
+        }
+        matches.sort { a, b in
+            if a.score == b.score { return a.index < b.index }
+            return a.score > b.score
+        }
+        return matches.map(\.symbol)
+    }
+
+    /// A symbol and the words it stands for.
+    private struct Choice {
+        let symbol: String
+        let words: Set<String>
+    }
+
+    private struct Match {
+        let index: Int
+        let symbol: String
+        let score: Double
     }
 
     private static func words(in text: String) -> Set<String> {
@@ -77,7 +97,9 @@ enum SymbolMatcher {
 
     /// What VoiceOver calls a symbol in the picker.
     static func name(of symbol: String) -> String {
-        source.first { $0.0 == symbol }?.1.split(separator: " ").first.map { $0.capitalized } ?? "Icon"
+        guard let entry = source.first(where: { $0.0 == symbol }),
+              let word = entry.1.split(separator: " ").first else { return "Icon" }
+        return word.capitalized
     }
 
     /// Words that say nothing about what a principle means.
@@ -86,8 +108,8 @@ enum SymbolMatcher {
         "them", "they", "then", "than", "every", "never", "without", "about", "which", "their"
     ]
 
-    private static let catalog: [(symbol: String, words: Set<String>)] = source.map { symbol, words in
-        (symbol: symbol, words: Set(words.split(separator: " ").map(String.init)))
+    private static let catalog: [Choice] = source.map { entry in
+        Choice(symbol: entry.0, words: Set(entry.1.split(separator: " ").map(String.init)))
     }
 
     /// Each symbol, with the words it stands for.
