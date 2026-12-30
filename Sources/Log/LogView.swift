@@ -15,6 +15,9 @@ struct LogView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Paper())
             .navigationTitle("Log")
+            #if os(iOS)
+            .toolbar { LookBackSwitch() }
+            #endif
             .navigationDestination(for: Entry.self) { EntryDetailView(entry: $0) }
         }
         .confirmationDialog("Delete this entry?", isPresented: isLettingGo, titleVisibility: .visible, presenting: letGo) { entry in
@@ -83,6 +86,8 @@ struct LogView: View {
     }
 
     private func delete(_ entry: Entry) {
+        // My designed life may still have it open.
+        AppState.shared.lifePath.removeAll { $0 == .entry(entry) }
         context.delete(entry)
         try? context.save()
     }
@@ -166,7 +171,7 @@ struct EntryDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Looking back").eyebrow()
                 if let carried = entry.carried { said("Did you carry it?", carried.title) }
-                if !entry.areas.isEmpty { said("What did it touch?", entry.areas.joined(separator: ", ")) }
+                if !entry.areas.isEmpty { said("What did it touch?", AreaStore.shared.names(of: entry.areas)) }
                 if !entry.gave.isEmpty { said("What gave you energy?", entry.gave) }
                 if !entry.drained.isEmpty { said("What drained it?", entry.drained) }
                 Button("Edit") { lookingBack = true }.buttonStyle(.outline)

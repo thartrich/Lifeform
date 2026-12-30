@@ -79,6 +79,8 @@ enum PreviewData {
 #Preview("Welcome") { WelcomeView(mode: .tryAsNew).modelContainer(PreviewData.container) }
 #Preview("Profile") { ProfileSheetView().modelContainer(PreviewData.container) }
 #Preview("Workbook") { WorkbookView().modelContainer(PreviewData.container) }
+#Preview("My designed life") { LifeSection().modelContainer(PreviewData.container) }
+#Preview("Area") { NavigationStack { AreaView(area: "Work") }.modelContainer(PreviewData.container) }
 #Preview("Log") { LogView().modelContainer(PreviewData.container) }
 #Preview("Entry") { NavigationStack { EntryDetailView(entry: PreviewData.sampleEntry) }.modelContainer(PreviewData.container) }
 #Preview("Insights") { InsightsView().modelContainer(PreviewData.container) }

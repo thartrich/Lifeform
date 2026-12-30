@@ -8,13 +8,15 @@ struct WorkbookView: View {
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
 
     @State private var areas = AreaStore.shared
-    /// nil shows everything.
-    @State private var area: String?
+    @State private var state = AppState.shared
     @State private var search = ""
     @State private var opened: ActivityStart?
     @State private var letGo: WorkbookPage?
     @State private var isAdding = false
     @State private var newArea = ""
+
+    /// nil shows everything.
+    private var area: String? { state.workbookArea }
 
     var body: some View {
         NavigationStack {
@@ -48,6 +50,8 @@ struct WorkbookView: View {
         .sheet(item: $opened) { ActivityView(start: $0) }
         .confirmationDialog("Delete this page?", isPresented: isLettingGo, titleVisibility: .visible, presenting: letGo) { page in
             Button("Delete", role: .destructive) {
+                // My designed life may still have it open.
+                state.lifePath.removeAll { $0 == .page(page) }
                 context.delete(page)
                 try? context.save()
             }
@@ -58,7 +62,7 @@ struct WorkbookView: View {
             TextField("Name", text: $newArea)
             Button("Cancel", role: .cancel) {}
             Button("Add") {
-                if let name = areas.add(newArea) { area = name }
+                if let added = areas.add(newArea) { state.workbookArea = added }
             }
         } message: {
             Text("A part of your life, such as Home or Learning.")
@@ -73,9 +77,9 @@ struct WorkbookView: View {
     private var tabs: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                tab("All", isOn: area == nil) { area = nil }
-                ForEach(areas.all, id: \.self) { name in
-                    tab(name, isOn: area == name, color: Theme.area(name)) { area = name }
+                tab("All", isOn: area == nil) { state.workbookArea = nil }
+                ForEach(areas.all, id: \.self) { each in
+                    tab(areas.name(of: each), isOn: area == each, color: Theme.area(each)) { state.workbookArea = each }
                 }
                 Button {
                     newArea = ""
@@ -109,7 +113,7 @@ struct WorkbookView: View {
     }
 
     private var nothing: some View {
-        Text(area.map { "Nothing matches “\(words)” in \($0). Try another word or All." } ?? "Nothing matches “\(words)”. Try another word.")
+        Text(area.map { "Nothing matches “\(words)” in \(areas.name(of: $0)). Try another word or All." } ?? "Nothing matches “\(words)”. Try another word.")
             .font(.lfBody)
             .foregroundStyle(.secondary)
     }
@@ -124,20 +128,15 @@ struct WorkbookView: View {
         }
     }
 
-    // MARK: The whole life
+    // MARK: The area's line
 
-    /// The way in to every line, or on an area's tab, that area's own line.
+    /// On an area's tab, its own line and the way to its page.
     @ViewBuilder
     private var life: some View {
         if let area {
             let line = LifeLines.shared.line(for: area).trimmed
-            NavigationLink { LifeView() } label: {
-                LifeCard(title: line.isEmpty ? "Open for now" : line, detail: LifeView.title, color: Theme.area(area).label)
-            }
-            .buttonStyle(.plain)
-        } else {
-            NavigationLink { LifeView() } label: {
-                LifeCard(title: LifeView.title, detail: LifeView.summary, color: nil)
+            Button { state.openLife(area) } label: {
+                LifeCard(title: line.isEmpty ? "Open for now" : line, area: area)
             }
             .buttonStyle(.plain)
         }
@@ -210,13 +209,14 @@ struct ActivityGroup: Identifiable {
         let whole = ActivityGroup(title: "Your whole life", activities: found.filter { $0.home == .wholeLife })
         var groups: [ActivityGroup] = []
         if let area {
+            let name = AreaStore.shared.name(of: area)
             let made = found.filter { $0.area == area }
             let also = found.filter { $0.alsoFor.contains(area) }
-            groups.append(ActivityGroup(title: "Made for \(area)", activities: made))
-            groups.append(ActivityGroup(title: "Also good for \(area)", activities: also))
+            groups.append(ActivityGroup(title: "Made for \(name)", activities: made))
+            groups.append(ActivityGroup(title: "Also good for \(name)", activities: also))
             // An area someone added gets everything that works for any area.
             if !Activity.offered.contains(where: { $0.area == area }) {
-                groups.append(ActivityGroup(title: "Good for \(area)", activities: found.filter { $0.home == .any }))
+                groups.append(ActivityGroup(title: "Good for \(name)", activities: found.filter { $0.home == .any }))
             }
             groups.append(whole)
         } else {
@@ -229,23 +229,17 @@ struct ActivityGroup: Identifiable {
     }
 }
 
-/// The card that opens My designed life.
+/// The card that opens an area's page in My designed life.
 private struct LifeCard: View {
     let title: String
-    let detail: String
-    /// The area's color, on an area's own card.
-    let color: Color?
+    let area: String
 
     var body: some View {
         HStack(spacing: 14) {
-            if let color {
-                Circle().fill(color).frame(width: 11, height: 11)
-            } else {
-                PrincipleIcon(symbol: "circle.grid.cross")
-            }
+            AreaDot(area: area)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.lfTitle3).multilineTextAlignment(.leading)
-                Text(detail).font(.lfCallout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                Text(LifeView.title).font(.lfCallout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)

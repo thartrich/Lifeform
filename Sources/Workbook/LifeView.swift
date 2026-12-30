@@ -1,4 +1,5 @@
 import Observation
+import SwiftData
 import SwiftUI
 
 /// One line for each part of a life, in the person's own words.
@@ -23,13 +24,52 @@ final class LifeLines {
     }
 }
 
+/// Where My designed life can lead: an area's page, then something on it.
+enum LifeStop: Hashable {
+    case area(String)
+    case entry(Entry)
+    case page(WorkbookPage)
+}
+
+/// My designed life and the pages in it. On the Mac each area is a row of the
+/// sidebar. On iPhone the areas open from the list.
+struct LifeSection: View {
+    @Bindable private var state = AppState.shared
+
+    var body: some View {
+        NavigationStack(path: $state.lifePath) {
+            root.navigationDestination(for: LifeStop.self) { stop in
+                switch stop {
+                case .area(let area): AreaView(area: area)
+                case .entry(let entry): EntryDetailView(entry: entry)
+                case .page(let page): WorkbookPageView(page: page)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var root: some View {
+        #if os(macOS)
+        if let area = state.lifeArea {
+            AreaView(area: area).id(area)
+        } else {
+            LifeView()
+        }
+        #else
+        LifeView()
+        #endif
+    }
+}
+
 /// The whole life on one page. A part with no line yet stays open.
 struct LifeView: View {
     static let title = "My designed life"
     static let summary = "A line for each part of your life, in your own words."
 
     @State private var areas = AreaStore.shared
-    @State private var opened: ActivityStart?
+    @State private var adding = false
+    @State private var newName = ""
 
     var body: some View {
         ScrollView {
@@ -41,72 +81,71 @@ struct LifeView: View {
                 VStack(spacing: 0) {
                     ForEach(areas.all, id: \.self) { area in
                         Rectangle().fill(Theme.line).frame(height: 1)
-                        LifeRow(area: area) { opened = ActivityStart(activity: $0) }
+                        Button { AppState.shared.openLife(area) } label: { LifeRow(area: area) }
+                            .buttonStyle(.plain)
                     }
+                    Rectangle().fill(Theme.line).frame(height: 1)
                 }
+                Button("Add an area") {
+                    newName = ""
+                    adding = true
+                }
+                .buttonStyle(.outline)
             }
             .column()
         }
-        .scrollDismissesKeyboard(.interactively)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .background(Paper())
+        #if os(macOS)
         .navigationTitle(Self.title)
-        .sheet(item: $opened) { ActivityView(start: $0) }
+        #else
+        // The title is already at the top of the page.
+        .navigationTitle("Life")
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .alert("Add an area", isPresented: $adding) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Add") { _ = areas.add(newName) }
+        } message: {
+            Text("A part of your life, such as Home or Learning.")
+        }
     }
 }
 
-/// One part of a life: its line, to write or change right here, and an
-/// activity that can help find it.
+/// One part of a life and its line. It opens the area's page.
 struct LifeRow: View {
     let area: String
-    let open: (Activity) -> Void
 
-    private var activity: Activity? { Activity.offered.first { $0.area == area } }
-
-    @State private var lines = LifeLines.shared
+    private var line: String { LifeLines.shared.line(for: area).trimmed }
 
     var body: some View {
-        #if os(macOS)
-        HStack(alignment: .firstTextBaseline, spacing: 18) {
-            name.frame(width: 116, alignment: .leading)
-            field
-            button
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            #if os(macOS)
+            AreaName(area: area).frame(width: 140, alignment: .leading)
+            words
+            #else
+            VStack(alignment: .leading, spacing: 8) {
+                AreaName(area: area)
+                words
+            }
+            #endif
+            Image(systemName: "chevron.right")
+                .font(.lfCaption)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
-        .padding(.vertical, 20)
-        #else
-        VStack(alignment: .leading, spacing: 12) {
-            name
-            field
-            button
-        }
-        .padding(.vertical, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        #endif
+        .foregroundStyle(Theme.ink)
+        .padding(.vertical, 18)
+        .contentShape(Rectangle())
     }
 
-    private var name: some View {
-        HStack(spacing: 10) {
-            Circle().fill(Theme.area(area).label).frame(width: 11, height: 11).accessibilityHidden(true)
-            Text(area).font(.lfBodyMedium)
-        }
-    }
-
-    private var field: some View {
-        let words = lines.line(for: area)
-        return TextField(area, text: Binding { words } set: { lines.set($0, for: area) }, prompt: Text("Open for now"), axis: .vertical)
-            .textFieldStyle(.plain)
-            .labelsHidden()
-            .font(.lfTitle3)
-            .lineLimit(1...4)
+    private var words: some View {
+        Text(line.isEmpty ? "Open for now" : line)
+            .font(line.isEmpty ? .lfTitle3.weight(.regular) : .lfTitle3)
+            .foregroundStyle(line.isEmpty ? .secondary : .primary)
+            .lineSpacing(3)
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var button: some View {
-        if let activity {
-            Button(activity.title) { open(activity) }
-                .buttonStyle(OutlineButtonStyle(isSmall: true))
-                .fixedSize()
-        }
     }
 }

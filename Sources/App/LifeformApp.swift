@@ -111,9 +111,23 @@ struct RootView: View {
     /// The Mac moves between sections in a sidebar.
     private var layout: some View {
         NavigationSplitView {
-            List(AppSection.allCases, selection: selectedSection) { section in
-                Label(section.title, systemImage: section.symbol)
-                    .tag(section)
+            List(selection: selectedRow) {
+                ForEach(AppSection.allCases.filter { $0 != .life }) { section in
+                    Label(section.title, systemImage: section.symbol)
+                        .tag(SidebarRow.section(section))
+                }
+                Section {
+                    Label(AppSection.life.title, systemImage: AppSection.life.symbol)
+                        .tag(SidebarRow.section(.life))
+                    ForEach(AreaStore.shared.all, id: \.self) { area in
+                        Label {
+                            Text(AreaStore.shared.name(of: area))
+                        } icon: {
+                            AreaDot(area: area)
+                        }
+                        .tag(SidebarRow.area(area))
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 208, max: 280)
             .safeAreaInset(edge: .bottom) {
@@ -127,6 +141,7 @@ struct RootView: View {
                 case .workbook: WorkbookView()
                 case .log: LogView()
                 case .insights: InsightsView()
+                case .life: LifeSection()
                 }
             }
             .frame(minWidth: 480)
@@ -134,8 +149,23 @@ struct RootView: View {
         .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight - MacWindow.titleBar)
     }
 
-    private var selectedSection: Binding<AppSection?> {
-        Binding { state.section } set: { if let section = $0 { state.section = section } }
+    private enum SidebarRow: Hashable {
+        case section(AppSection)
+        case area(String)
+    }
+
+    private var selectedRow: Binding<SidebarRow?> {
+        Binding {
+            if state.section == .life, let area = state.lifeArea { return .area(area) }
+            return .section(state.section)
+        } set: { row in
+            switch row {
+            case .area(let area): state.openLife(area)
+            case .section(.life): state.openLife(nil)
+            case .section(let section): state.section = section
+            case nil: break
+            }
+        }
     }
 
     /// The person at the foot of the sidebar, with Settings beside them.
@@ -163,15 +193,23 @@ struct RootView: View {
     }
     #else
     /// iPhone and iPad keep the tab bar. Five tabs is all an iPhone shows, so
-    /// Settings opens from Today.
+    /// Log and Insights share one, and Settings opens from Today.
     private var layout: some View {
-        TabView(selection: $state.section) {
+        TabView(selection: selectedTab) {
             Tab("Today", systemImage: "sunrise", value: AppSection.today) { TodayView() }
             Tab("Season", systemImage: "leaf", value: AppSection.season) { SeasonView() }
+            Tab("Life", systemImage: AppSection.life.symbol, value: AppSection.life) { LifeSection() }
             Tab("Workbook", systemImage: "book.pages", value: AppSection.workbook) { WorkbookView() }
-            Tab("Log", systemImage: "book.closed", value: AppSection.log) { LogView() }
-            Tab("Insights", systemImage: "sparkles", value: AppSection.insights) { InsightsView() }
+            Tab("Log", systemImage: "book.closed", value: AppSection.log) {
+                if state.lookBack == .insights { InsightsView() } else { LogView() }
+            }
         }
+    }
+
+    /// The shared tab comes back to whichever half was showing.
+    private var selectedTab: Binding<AppSection> {
+        Binding { state.section == .insights ? .log : state.section }
+            set: { state.section = $0 == .log ? state.lookBack : $0 }
     }
     #endif
 

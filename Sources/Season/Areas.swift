@@ -3,29 +3,59 @@ import Observation
 import SwiftUI
 
 /// The areas of someone's life. They begin with five, and people add their own.
+///
+/// Everything saved remembers an area by the name it first had. Renaming one
+/// changes only what's shown, so its days, pages and line all stay with it.
 @Observable
 final class AreaStore {
     static let shared = AreaStore()
 
     private static let key = "lifeAreas"
+    private static let namesKey = "lifeAreaNames"
 
     private(set) var all: [String]
+    /// Only the areas that have been renamed.
+    private var names: [String: String]
 
     private init() {
         let saved = UserDefaults.standard.stringArray(forKey: Self.key) ?? []
         all = saved.isEmpty ? ["Work", "Personal", "Social", "Impact", "Recreation"] : saved
+        names = UserDefaults.standard.dictionary(forKey: Self.namesKey) as? [String: String] ?? [:]
     }
 
-    /// Returns the area's name as it's kept, or nil when there's nothing to add.
+    /// What the person calls it now.
+    func name(of area: String) -> String { names[area] ?? area }
+
+    /// "Work, Impact" for a list of areas.
+    func names(of areas: [String]) -> String { areas.map { name(of: $0) }.joined(separator: ", ") }
+
+    /// Leaves it as it was when the name is empty or another area has it.
+    func rename(_ area: String, to name: String) {
+        let name = name.trimmed
+        guard !name.isEmpty, !all.contains(where: { $0 != area && isSame(self.name(of: $0), name) }) else { return }
+        names[area] = name == area ? nil : name
+        UserDefaults.standard.set(names, forKey: Self.namesKey)
+    }
+
+    private func isSame(_ one: String, _ other: String) -> Bool {
+        one.localizedCaseInsensitiveCompare(other) == .orderedSame
+    }
+
+    /// Returns the area as it's kept, or nil when there's nothing to add.
     func add(_ name: String) -> String? {
         let name = name.trimmed
         guard !name.isEmpty else { return nil }
-        if let existing = all.first(where: { $0.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
-            return existing
+        if let existing = all.first(where: { isSame(self.name(of: $0), name) }) { return existing }
+        // A renamed area still holds its first name, so this one needs another.
+        var area = name
+        while all.contains(where: { isSame($0, area) }) { area += " 2" }
+        if area != name {
+            names[area] = name
+            UserDefaults.standard.set(names, forKey: Self.namesKey)
         }
-        all.append(name)
+        all.append(area)
         UserDefaults.standard.set(all, forKey: Self.key)
-        return name
+        return area
     }
 }
 
@@ -39,6 +69,32 @@ struct AreaColor {
     static let teal = AreaColor(fill: Theme.teal, label: Theme.tealLabel)
 }
 
+/// An area's color, always beside its name. White on a selected sidebar row.
+struct AreaDot: View {
+    let area: String
+    var size: CGFloat = 11
+
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        Circle()
+            .fill(prominence == .increased ? Color.white : Theme.area(area).label)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+struct AreaName: View {
+    let area: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            AreaDot(area: area)
+            Text(AreaStore.shared.name(of: area)).font(.lfBodyMedium)
+        }
+    }
+}
+
 /// Tap the areas a day, week or month touched.
 struct AreaPicker: View {
     @Binding var selection: [String]
@@ -48,16 +104,16 @@ struct AreaPicker: View {
     @State private var newName = ""
 
     /// Everything on offer, plus any older name this entry already holds.
-    private var names: [String] { store.all + selection.filter { !store.all.contains($0) } }
+    private var offered: [String] { store.all + selection.filter { !store.all.contains($0) } }
 
     var body: some View {
         WrapLayout(spacing: 8) {
-            ForEach(names, id: \.self) { name in
-                let isOn = selection.contains(name)
-                Button(name) {
-                    if isOn { selection.removeAll { $0 == name } } else { selection.append(name) }
+            ForEach(offered, id: \.self) { area in
+                let isOn = selection.contains(area)
+                Button(store.name(of: area)) {
+                    if isOn { selection.removeAll { $0 == area } } else { selection.append(area) }
                 }
-                .buttonStyle(ChipStyle(isOn: isOn))
+                .buttonStyle(ChipStyle(isOn: isOn, color: Theme.area(area)))
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
             Button("Add", systemImage: "plus") {
@@ -70,7 +126,7 @@ struct AreaPicker: View {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
             Button("Add") {
-                if let name = store.add(newName), !selection.contains(name) { selection.append(name) }
+                if let area = store.add(newName), !selection.contains(area) { selection.append(area) }
             }
         }
     }

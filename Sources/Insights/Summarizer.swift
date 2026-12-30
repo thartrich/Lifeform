@@ -78,7 +78,7 @@ enum Summarizer {
                 lines.append("- Did they carry it, in their own judgement: \(carried.title)")
             }
             if !entry.areas.isEmpty {
-                lines.append("- It touched: \(entry.areas.joined(separator: ", "))")
+                lines.append("- It touched: \(AreaStore.shared.names(of: entry.areas))")
             }
             if !entry.gave.isEmpty {
                 lines.append("- What gave them energy: \(clip(entry.gave, to: perPiece))")

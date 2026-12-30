@@ -142,3 +142,25 @@ struct SaveButton: View {
             .disabled(!canSave)
     }
 }
+
+#if os(iOS)
+/// Moves between Log and Insights, which share a tab on iPhone.
+struct LookBackSwitch: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .principal) { LookBackPicker() }
+    }
+}
+
+private struct LookBackPicker: View {
+    @Bindable private var state = AppState.shared
+
+    var body: some View {
+        Picker("Show", selection: $state.section) {
+            Text("Entries").tag(AppSection.log)
+            Text("Insights").tag(AppSection.insights)
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+}
+#endif

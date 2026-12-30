@@ -39,12 +39,13 @@ extension Notification.Name {
     static let openMainWindow = Notification.Name("Lifeform.openMainWindow")
 }
 
-/// The places in the app: rows of the Mac sidebar, tabs on iPhone.
+/// The places in the app: rows of the Mac sidebar, tabs on iPhone. An iPhone
+/// shows five tabs, so Log and Insights share one.
 enum AppSection: String, CaseIterable, Identifiable {
-    case today, season, workbook, log, insights
+    case today, season, workbook, log, insights, life
 
     var id: Self { self }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .life ? "My designed life" : rawValue.capitalized }
 
     var symbol: String {
         switch self {
@@ -53,6 +54,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .workbook: "book.pages"
         case .log: "book.closed"
         case .insights: "sparkles"
+        case .life: "circle.grid.cross"
         }
     }
 }
@@ -71,7 +73,33 @@ enum AppSheet: String, Identifiable {
 final class AppState {
     static let shared = AppState()
     var sheet: AppSheet?
-    var section: AppSection = .today
+    var section: AppSection = .today {
+        didSet { if section == .log || section == .insights { lookBack = section } }
+    }
+    /// The half of iPhone's shared tab that was showing last.
+    private(set) var lookBack: AppSection = .log
+    /// The area picked in the Mac sidebar. nil is the whole life.
+    private(set) var lifeArea: String?
+    /// What's open on top of My designed life.
+    var lifePath: [LifeStop] = []
+    /// The Workbook's tab. nil shows everything.
+    var workbookArea: String?
+
+    /// Goes to an area's page, or to the whole life.
+    func openLife(_ area: String?) {
+        #if os(macOS)
+        lifeArea = area
+        lifePath = []
+        #else
+        lifePath = area.map { [.area($0)] } ?? []
+        #endif
+        section = .life
+    }
+
+    func openWorkbook(_ area: String?) {
+        workbookArea = area
+        section = .workbook
+    }
 }
 
 /// Local notifications, as often as the person chose and never by default. All

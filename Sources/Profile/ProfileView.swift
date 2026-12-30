@@ -84,11 +84,6 @@ struct ProfileView: View {
                 words("What a full life looks like to me", profile.fullLife)
                 words("What I value", values)
                 principles
-                section("Areas of my life") {
-                    WrapLayout {
-                        ForEach(AreaStore.shared.all, id: \.self) { CapsuleTag(text: $0) }
-                    }
-                }
                 if let season {
                     section("This season") {
                         VStack(alignment: .leading, spacing: 4) {

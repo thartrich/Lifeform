@@ -48,6 +48,8 @@ struct ActivityView: View {
     @State private var isReady = false
     @State private var dictation = Dictation()
 
+    private var areaName: String { activity.area.map { AreaStore.shared.name(of: $0) } ?? "" }
+
     /// Pages made before the boards hold only writing, and keep opening as they were.
     private let isWritten: Bool
     private let beginsNew: Bool
@@ -140,7 +142,7 @@ struct ActivityView: View {
             }
         case .line:
             VStack(alignment: .leading, spacing: 20) {
-                heading(activity.area ?? "", "What do you want this part of your life to be?")
+                heading(areaName, "What do you want this part of your life to be?")
                 Text("One line, in your own words. It goes on \(LifeView.title), and you can change it any time.")
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)
@@ -393,7 +395,7 @@ struct ActivityView: View {
         case .step(let index): activity.steps[index].label
         case .written(let index): answers[index].label
         case .smallTry: "One small thing"
-        case .line: "Your line for \((activity.area ?? "").lowercased())"
+        case .line: "Your line for \(areaName.lowercased())"
         case .close: "Something to try"
         }
     }
@@ -446,7 +448,7 @@ struct ActivityView: View {
 
     private func open() {
         guard !isReady else { return }
-        blankItems = activity.blankItems(areas: AreaStore.shared.all)
+        blankItems = activity.blankItems(areas: AreaStore.shared.all, name: AreaStore.shared.name(of:))
         blankAnswers = activity.blankAnswers(commitment: season?.commitment ?? "")
         if let page {
             items = page.items

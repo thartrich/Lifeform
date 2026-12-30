@@ -83,15 +83,16 @@ struct Activity: Identifiable, Hashable {
         return blank
     }
 
-    /// The cards a new page begins with.
-    func blankItems(areas: [String]) -> [PageItem] {
+    /// The cards a new page begins with. An area's card says what the person
+    /// calls it now.
+    func blankItems(areas: [String], name: (String) -> String = { $0 }) -> [PageItem] {
         guard starter == .areas else { return [] }
         if case .sizes = board {
-            return areas.map { PageItem(id: "area " + $0, text: $0, x: 1, y: 1) }
+            return areas.map { PageItem(id: "area " + $0, text: name($0), x: 1, y: 1) }
         }
         return areas.enumerated().map { index, area in
             let angle = Double(index) / Double(max(areas.count, 1)) * 2 * Double.pi - Double.pi / 2
-            return PageItem(id: "area " + area, text: area, x: 0.5 + 0.31 * cos(angle), y: 0.5 + 0.31 * sin(angle))
+            return PageItem(id: "area " + area, text: name(area), x: 0.5 + 0.31 * cos(angle), y: 0.5 + 0.31 * sin(angle))
         }
     }
 

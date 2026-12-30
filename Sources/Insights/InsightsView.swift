@@ -49,6 +49,9 @@ struct InsightsView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle("Insights")
+            #if os(iOS)
+            .toolbar { LookBackSwitch() }
+            #endif
             .onChange(of: period) { errorText = nil }
         }
     }
