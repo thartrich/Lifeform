@@ -93,8 +93,17 @@ struct WrapLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let origins = arrange(subviews, width: bounds.width).origins
         for (subview, origin) in zip(subviews, origins) {
-            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
+                          proposal: fitting(subview, width: bounds.width).proposal)
         }
+    }
+
+    /// Its natural size, or as many lines as it needs when that's too wide.
+    private func fitting(_ subview: LayoutSubview, width: CGFloat) -> (size: CGSize, proposal: ProposedViewSize) {
+        let natural = subview.sizeThatFits(.unspecified)
+        guard natural.width > width else { return (natural, .unspecified) }
+        let narrow = ProposedViewSize(width: width, height: nil)
+        return (subview.sizeThatFits(narrow), narrow)
     }
 
     private func arrange(_ subviews: Subviews, width: CGFloat) -> (size: CGSize, origins: [CGPoint]) {
@@ -104,7 +113,7 @@ struct WrapLayout: Layout {
         var rowHeight: CGFloat = 0
         var widest: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = fitting(subview, width: width).size
             if x > 0 && x + size.width > width {
                 x = 0
                 y += rowHeight + spacing

@@ -6,17 +6,24 @@ struct ActivityStart: Identifiable {
     let activity: Activity
     var page: WorkbookPage?
 
-    var id: String { activity.rawValue + (page.map { "\($0.startedAt.timeIntervalSince1970)" } ?? "") }
+    var id: String { activity.id + (page.map { "\($0.startedAt.timeIntervalSince1970)" } ?? "") }
 }
 
-/// One activity, a question at a time. Everything is saved as it's written, so
-/// it can be left at any point and picked up another day.
+/// One activity: what it's for, the board, a question or two, and one small
+/// thing to try. Everything is saved as it's made, so it can be left at any
+/// point and picked up another day.
 struct ActivityView: View {
     let activity: Activity
 
     private enum Stage: Hashable {
-        case question(Int)
+        case start
+        case board
+        case step(Int)
+        /// A question on a page from before the boards.
+        case written(Int)
         case smallTry
+        /// The area's line on My designed life.
+        case line
         case close
     }
 
@@ -29,23 +36,49 @@ struct ActivityView: View {
 
     /// nil until there's something to keep.
     @State private var page: WorkbookPage?
+    @State private var items: [PageItem] = []
     @State private var answers: [PageAnswer] = []
-    @State private var blank: [PageAnswer] = []
+    @State private var blankItems: [PageItem] = []
+    @State private var blankAnswers: [PageAnswer] = []
     @State private var smallTry = ""
-    @State private var stage: Stage = .question(0)
+    @State private var lifeLine = ""
+    @State private var selected: String?
+    @State private var isHolding = false
+    @State private var stage: Stage
     @State private var isReady = false
     @State private var dictation = Dictation()
 
+    /// Pages made before the boards hold only writing, and keep opening as they were.
+    private let isWritten: Bool
+    private let beginsNew: Bool
+
     init(start: ActivityStart) {
         activity = start.activity
+        isWritten = start.page.map { !$0.hasBoard } ?? false
+        beginsNew = start.page == nil
         _page = State(initialValue: start.page)
+        _stage = State(initialValue: start.page == nil ? .start : .board)
     }
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
 
-    /// The page before this one, to read beside it.
+    /// The page before this one, to look at beside it.
     private var lastTime: WorkbookPage? {
-        pages.first { $0.activity == activity && $0.keptAt != nil && $0.persistentModelID != page?.persistentModelID }
+        pages.first { $0.activityRaw == activity.id && $0.keptAt != nil && $0.persistentModelID != page?.persistentModelID }
+    }
+
+    private var stages: [Stage] {
+        var all: [Stage] = beginsNew ? [.start] : []
+        if isWritten {
+            all += answers.indices.map { Stage.written($0) }
+        } else {
+            all.append(.board)
+            all += activity.steps.indices.map { Stage.step($0) }
+        }
+        all.append(.smallTry)
+        if activity.area != nil && !isWritten { all.append(.line) }
+        if !smallTry.trimmed.isEmpty { all.append(.close) }
+        return all
     }
 
     var body: some View {
@@ -58,6 +91,7 @@ struct ActivityView: View {
                     .frame(maxWidth: .infinity)
             }
             .id(stage)
+            .scrollDisabled(isHolding)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaBar(edge: .top) { topBar }
             .safeAreaBar(edge: .bottom) { bottomBar }
@@ -67,31 +101,48 @@ struct ActivityView: View {
         .tint(Theme.tealLabel)
         .animation(.easeInOut(duration: 0.35), value: stage)
         .onAppear(perform: open)
+        .onChange(of: items) { write() }
         .onChange(of: answers) { write() }
         .onChange(of: smallTry) { write() }
+        .onChange(of: isHolding) { write() }
         .onDisappear {
             dictation.release()
+            isHolding = false
+            write()
+            keepLine()
             try? context.save()
         }
         #if os(macOS)
-        .frame(minWidth: 560, minHeight: 560)
+        .frame(minWidth: 600, idealWidth: 640, minHeight: 560, idealHeight: 760)
         #endif
     }
 
-    // MARK: Questions
+    // MARK: Stages
 
     @ViewBuilder
     private var content: some View {
         switch stage {
-        case .question(let index):
-            if answers.indices.contains(index) { question(index) }
+        case .start: ActivityIntro(activity: activity)
+        case .board: board
+        case .step(let index):
+            if activity.steps.indices.contains(index) { step(activity.steps[index]) }
+        case .written(let index):
+            if answers.indices.contains(index) { written(answers[index]) }
         case .smallTry:
             VStack(alignment: .leading, spacing: 20) {
                 heading("One small thing", activity.smallTryQuestion)
-                if let asking = answers.first(where: { $0.id == "asking" || $0.id == "hard day" }) {
-                    said(asking.text, note: "You said")
-                }
+                if let chosen { said(chosen.text, note: "You chose") }
                 AnswerField(text: $smallTry, dictation: dictation)
+            }
+        case .line:
+            VStack(alignment: .leading, spacing: 20) {
+                heading(activity.area ?? "", "What do you want this part of your life to be?")
+                Text("One line, in your own words. It goes on \(LifeView.title), and you can change it any time.")
+                    .font(.lfCallout)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+                if let chosen { said(chosen.text, note: "You chose") }
+                AnswerField(text: $lifeLine, dictation: dictation)
             }
         case .close:
             VStack(alignment: .leading, spacing: 20) {
@@ -104,28 +155,94 @@ struct ActivityView: View {
         }
     }
 
-    private func question(_ index: Int) -> some View {
-        let answer = answers[index]
-        return VStack(alignment: .leading, spacing: 20) {
-            heading(answer.label, answer.question)
-            if answer.id == "gave around" || answer.id == "drained around" {
-                said(answers[index - 1].text, note: "You said")
+    private var board: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            heading(activity.board.move, activity.boardQuestion)
+            if let lead = activity.lead, let index = answers.firstIndex(where: { $0.id == lead.id }) {
+                LineField(label: lead.label, prompt: lead.question, text: $answers[index].text)
             }
-            if answer.id == "nobody" || answer.id == "hard day" {
-                said(answers.first { $0.id == "reasons" }?.text ?? "", note: "Your reasons")
+            CardAdder(prompt: activity.cardPrompts[items.count % max(activity.cardPrompts.count, 1)], dictation: dictation) { add($0) }
+            BoardView(board: activity.board, items: $items, selected: $selected, isHolding: $isHolding)
+            if let index = items.firstIndex(where: { $0.id == selected }) {
+                CardEditor(item: $items[index], board: activity.board) {
+                    items.removeAll { $0.id == selected }
+                    selected = nil
+                }
+            } else if !items.isEmpty {
+                hint
             }
-            if answer.id == "reasons" {
-                said(season?.motive ?? "", note: "When you made the commitment")
-            }
-            AnswerField(text: text(at: index), dictation: dictation)
-            if answer.id == "gave" { evenings(\.gave, index) }
-            if answer.id == "drained" { evenings(\.drained, index) }
-            if let lastTime, answer.id != "commitment",
-               let before = lastTime.answers.first(where: { $0.id == answer.id }) {
-                said(before.text, note: "Last time, " + lastTime.startedAt.formatted(.dateTime.month(.wide).day()))
+            if let reading = activity.board.reading(items) { said(reading.words, note: reading.note) }
+            starters
+            if let lastTime { LastTime(page: lastTime) }
+        }
+    }
+
+    /// On the clearing a tap sets a card down, so cards are changed from here.
+    private var hint: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(activity.board.hint).font(.lfCaption).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            if case .clearing = activity.board {
+                Menu("Change a card") {
+                    ForEach(items) { item in
+                        Button(item.text) { selected = item.id }
+                    }
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
             }
         }
     }
+
+    private func step(_ step: ActivityStep) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            heading(step.label, step.choosing ?? step.writing ?? "")
+            if step.choosing != nil {
+                let choices = activity.choices(for: step, items: items)
+                if choices.isEmpty {
+                    Text("Your cards will be here once you've made some.").font(.lfBody).foregroundStyle(.secondary)
+                }
+                VStack(spacing: 8) {
+                    ForEach(Array(choices.enumerated()), id: \.offset) { _, words in
+                        PickRow(words: words, isOn: text(of: step.choiceID).wrappedValue == words) { choose(words, in: step) }
+                    }
+                }
+            }
+            if let writing = step.writing {
+                if step.choosing != nil { Text(writing).font(.lfTitle3).lineSpacing(3).padding(.top, 8) }
+                AnswerField(text: text(of: step.id), dictation: dictation)
+                if let before = lastTime?.answers.first(where: { $0.id == step.id }) { saidBefore(before.text) }
+            }
+            if step.id == "hard day" { motive(text(of: step.choiceID).wrappedValue) }
+        }
+    }
+
+    /// The chosen reason can become the one their season shows. Only if they say so.
+    @ViewBuilder
+    private func motive(_ reason: String) -> some View {
+        if let season, !reason.trimmed.isEmpty {
+            if season.motive == reason {
+                Text("This is the reason your season shows.").font(.lfCallout).foregroundStyle(.secondary)
+            } else {
+                said(season.motive, note: "Your season shows this now")
+                Button(season.motive.trimmed.isEmpty ? "Show it with my season" : "Show my choice instead") {
+                    season.motive = reason
+                    try? context.save()
+                }
+                .buttonStyle(.outline)
+            }
+        }
+    }
+
+    private func written(_ answer: PageAnswer) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            heading(answer.label, answer.question)
+            AnswerField(text: text(of: answer.id), dictation: dictation)
+        }
+    }
+
+    // MARK: Pieces
 
     private func heading(_ eyebrow: String, _ title: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -140,49 +257,102 @@ struct ActivityView: View {
         if !words.trimmed.isEmpty { Quoted(words: words.trimmed, note: note) }
     }
 
-    /// Recent evening notes, to begin from with a tap.
     @ViewBuilder
-    private func evenings(_ words: KeyPath<Entry, String>, _ index: Int) -> some View {
-        let recent = Array(entries.filter { !$0[keyPath: words].trimmed.isEmpty }.prefix(4))
-        if !recent.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("From your evenings").eyebrow()
-                ForEach(recent) { entry in
-                    Button { answers[index].text = entry[keyPath: words] } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(entry.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                                .font(.lfCaption)
-                                .foregroundStyle(.secondary)
-                            Text(entry[keyPath: words])
-                                .font(.lfBody)
-                                .lineSpacing(3)
-                                .multilineTextAlignment(.leading)
-                        }
-                        .foregroundStyle(Theme.ink)
-                        .padding(16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .modifier(SoftFill())
-                        .contentShape(RoundedRectangle(cornerRadius: 18))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Uses this note as your answer")
-                }
-            }
-            .padding(.top, 8)
+    private func saidBefore(_ words: String) -> some View {
+        if let lastTime { said(words, note: "Last time, " + lastTime.startedAt.formatted(.dateTime.month(.wide).day())) }
+    }
+
+    /// What they picked, to read above the last questions.
+    private var chosen: PageAnswer? { answers.first { $0.isChoice && !$0.text.trimmed.isEmpty } }
+
+    private func text(of id: String) -> Binding<String> {
+        Binding {
+            answers.first { $0.id == id }?.text ?? ""
+        } set: { new in
+            if let index = answers.firstIndex(where: { $0.id == id }) { answers[index].text = new }
         }
     }
 
-    private func text(at index: Int) -> Binding<String> {
-        Binding {
-            answers.indices.contains(index) ? answers[index].text : ""
-        } set: { new in
-            if answers.indices.contains(index) { answers[index].text = new }
+    private func choose(_ words: String, in step: ActivityStep) {
+        let choice = text(of: step.choiceID)
+        choice.wrappedValue = choice.wrappedValue == words ? "" : words
+    }
+
+    // MARK: Cards from their own words
+
+    /// Things they've already said, to put on the board with a tap.
+    @ViewBuilder
+    private var starters: some View {
+        switch activity.starter {
+        case .evenings:
+            let notes = eveningNotes
+            if !notes.isEmpty {
+                offer("From your evenings") {
+                    ForEach(notes) { note in
+                        StarterRow(words: note.item.text, when: note.date.formatted(.dateTime.weekday(.wide).month(.wide).day())) {
+                            withAnimation { items.append(note.item) }
+                        }
+                    }
+                }
+            }
+        case .motive:
+            if let words = season?.motive.trimmed, !words.isEmpty, !isOnBoard(words) {
+                offer("When you made the commitment") { StarterRow(words: words, when: nil) { add(words) } }
+            }
+        case .none, .areas:
+            EmptyView()
         }
+        if let again = cardsAgain {
+            Button("Bring back last time's cards") { withAnimation { again.forEach { add($0) } } }
+                .buttonStyle(.outline)
+        }
+    }
+
+    private func offer<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).eyebrow()
+            content()
+        }
+        .padding(.top, 8)
+    }
+
+    private struct EveningNote: Identifiable {
+        let id: String
+        let date: Date
+        let item: PageItem
+    }
+
+    /// Recent evening notes that aren't on the board yet. They begin on the
+    /// side the person already gave them.
+    private var eveningNotes: [EveningNote] {
+        var notes: [EveningNote] = []
+        for entry in entries.prefix(14) {
+            for (words, x) in [(entry.gave.trimmed, 0.78), (entry.drained.trimmed, 0.22)] where !words.isEmpty {
+                guard !isOnBoard(words), !notes.contains(where: { $0.item.text == words }) else { continue }
+                var item = activity.board.newItem(words, count: items.count)
+                item.x = x
+                item.isPlaced = true
+                notes.append(EveningNote(id: words, date: entry.date, item: item))
+            }
+        }
+        return Array(notes.prefix(6))
+    }
+
+    /// Last time's cards, while this board is still empty.
+    private var cardsAgain: [String]? {
+        guard items.isEmpty, activity.starter != .evenings, let lastTime, !lastTime.items.isEmpty else { return nil }
+        return lastTime.items.map(\.text)
+    }
+
+    private func isOnBoard(_ words: String) -> Bool { items.contains { $0.text == words } }
+
+    private func add(_ words: String) {
+        items.append(activity.board.newItem(words, count: items.count))
     }
 
     // MARK: Bars
 
-    /// The menu goes to any question, in any order.
+    /// The menu goes to any part, in any order.
     private var topBar: some View {
         HStack {
             Button("Close", systemImage: "xmark") { dismiss() }
@@ -191,10 +361,9 @@ struct ActivityView: View {
                 .keyboardShortcut(.cancelAction)
             Spacer()
             Menu {
-                ForEach(answers.indices, id: \.self) { index in
-                    Button(answers[index].label) { go(to: .question(index)) }
+                ForEach(stages.filter { $0 != .close }, id: \.self) { stage in
+                    Button(name(of: stage)) { go(to: stage) }
                 }
-                Button("One small thing") { go(to: .smallTry) }
             } label: {
                 Text(activity.title).font(.lfBodyMedium)
             }
@@ -207,91 +376,317 @@ struct ActivityView: View {
         .padding()
     }
 
+    private func name(of stage: Stage) -> String {
+        switch stage {
+        case .start: "About this"
+        case .board: activity.board.move
+        case .step(let index): activity.steps[index].label
+        case .written(let index): answers[index].label
+        case .smallTry: "One small thing"
+        case .line: "Your line for \((activity.area ?? "").lowercased())"
+        case .close: "Something to try"
+        }
+    }
+
     private var bottomBar: some View {
         HStack(spacing: 14) {
-            if stage != .question(0) {
-                Button("Back", action: back)
+            if stage != stages.first {
+                Button("Back") { step(by: -1) }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             }
             Spacer()
-            switch stage {
-            case .question:
-                Button("Next", action: next).buttonStyle(.ink)
-            case .smallTry:
-                Button(smallTry.trimmed.isEmpty ? "Keep the page" : "Next", action: next).buttonStyle(.ink)
-            case .close:
+            if stage == .close {
                 Button("Keep the page") { keep(carrying: false) }.buttonStyle(.outline)
                 Button("Carry it") { keep(carrying: true) }.buttonStyle(.ink)
+            } else if stage == stages.last {
+                Button("Keep the page") { keep(carrying: false) }.buttonStyle(.ink)
+            } else {
+                Button(stage == .start ? "Begin" : "Next") { step(by: 1) }.buttonStyle(.ink)
             }
         }
         .padding()
     }
 
-    private func next() {
-        switch stage {
-        case .question(let index): go(to: index + 1 < answers.count ? .question(index + 1) : .smallTry)
-        case .smallTry: if smallTry.trimmed.isEmpty { keep(carrying: false) } else { go(to: .close) }
-        case .close: break
-        }
-    }
-
-    private func back() {
-        switch stage {
-        case .question(let index): go(to: .question(max(0, index - 1)))
-        case .smallTry: go(to: .question(max(0, answers.count - 1)))
-        case .close: go(to: .smallTry)
-        }
+    private func step(by count: Int) {
+        let all = stages
+        guard let now = all.firstIndex(of: stage), all.indices.contains(now + count) else { return }
+        go(to: all[now + count])
     }
 
     private func go(to next: Stage) {
         dictation.release()
+        selected = nil
+        dropOldChoices()
+        keepLine()
         try? context.save()
         stage = next
+    }
+
+    /// A choice goes when its card has been changed or taken away.
+    private func dropOldChoices() {
+        guard !isWritten else { return }
+        for step in activity.steps {
+            guard let index = answers.firstIndex(where: { $0.id == step.choiceID }), !answers[index].text.isEmpty else { continue }
+            if !activity.choices(for: step, items: items).contains(answers[index].text) { answers[index].text = "" }
+        }
     }
 
     // MARK: Keeping
 
     private func open() {
         guard !isReady else { return }
-        blank = activity.blankAnswers(areas: AreaStore.shared.all, commitment: season?.commitment ?? "")
+        blankItems = activity.blankItems(areas: AreaStore.shared.all)
+        blankAnswers = activity.blankAnswers(commitment: season?.commitment ?? "")
         if let page {
+            items = page.items
             answers = page.answers
             smallTry = page.smallTry
-            // Back to where they left off.
-            if page.keptAt == nil {
-                let empty = page.answers.firstIndex { $0.text.trimmed.isEmpty }
-                stage = empty.map { Stage.question($0) } ?? .smallTry
-            }
+            if isWritten { stage = openingQuestion(of: page) }
         } else {
-            answers = blank
+            items = blankItems
+            answers = blankAnswers
         }
+        if let area = activity.area { lifeLine = LifeLines.shared.line(for: area) }
         isReady = true
     }
 
-    /// Saves as they go. Nothing is kept until there's something written.
+    /// Back to where they left off.
+    private func openingQuestion(of page: WorkbookPage) -> Stage {
+        guard !page.answers.isEmpty else { return .smallTry }
+        guard page.keptAt == nil else { return .written(0) }
+        return page.answers.firstIndex { $0.text.trimmed.isEmpty }.map { Stage.written($0) } ?? .smallTry
+    }
+
+    /// Saves as they go, once a card is let go of. Nothing is kept until
+    /// there's something on the page.
     private func write() {
-        guard isReady else { return }
+        guard isReady, !isHolding else { return }
         if page == nil {
-            guard answers != blank || !smallTry.trimmed.isEmpty else { return }
+            guard items != blankItems || answers != blankAnswers || !smallTry.trimmed.isEmpty else { return }
             let new = WorkbookPage(activity: activity)
             context.insert(new)
             page = new
         }
-        guard let page, page.answers != answers || page.smallTry != smallTry else { return }
+        guard let page, page.items != items || page.answers != answers || page.smallTry != smallTry else { return }
+        page.items = items
         page.answers = answers
         page.smallTry = smallTry
         page.updatedAt = Date()
     }
 
+    private func keepLine() {
+        guard isReady, !isWritten, let area = activity.area else { return }
+        LifeLines.shared.set(lifeLine, for: area)
+    }
+
     private func keep(carrying: Bool) {
         dictation.release()
+        dropOldChoices()
         write()
+        keepLine()
         if let page, page.keptAt == nil { page.keptAt = Date() }
         if carrying { nextIntention = smallTry.trimmed }
         try? context.save()
         if page != nil { Reminders.shared.markHere() }
         dismiss()
+    }
+}
+
+// MARK: - Pieces
+
+/// What an activity is for, before it begins.
+private struct ActivityIntro: View {
+    let activity: Activity
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            PrincipleIcon(symbol: activity.symbol, size: 52)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(activity.title).font(.lfDisplay)
+                Text(activity.summary).font(.lfTitle3).foregroundStyle(.secondary).lineSpacing(3)
+            }
+            fact("Good for", activity.goodFor)
+            fact("What you do", activity.whatYouDo)
+            fact("What you leave with", activity.whatYouLeaveWith)
+        }
+        .padding(.top, 8)
+    }
+
+    private func fact(_ label: String, _ words: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).eyebrow()
+            Text(words).font(.lfBody).lineSpacing(4)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Types or speaks the next card.
+private struct CardAdder: View {
+    let prompt: String
+    let dictation: Dictation
+    let add: (String) -> Void
+
+    @State private var words = ""
+    @State private var id = UUID()
+    @FocusState private var isTyping: Bool
+
+    private var isListening: Bool { dictation.owner == id && dictation.isListening }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                TextField("New card", text: $words, prompt: Text(prompt))
+                    .textFieldStyle(.plain)
+                    .labelsHidden()
+                    .font(.lfBody)
+                    .focused($isTyping)
+                    .onSubmit { place() }
+                Button(isListening ? "Stop" : "Dictate", systemImage: isListening ? "stop.fill" : "mic.fill") {
+                    if isListening { dictation.release() } else { Task { await dictation.start(appendingTo: words, owner: id) } }
+                }
+                .symbolEffect(.pulse, isActive: isListening)
+                Button("Add the card", systemImage: "plus.circle.fill") { place() }
+                    .disabled(words.trimmed.isEmpty)
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .padding(14)
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(isListening ? Theme.ink : Theme.line, lineWidth: 1))
+            if dictation.owner == id, let message = dictation.errorMessage {
+                Text(message).font(.lfCaption).foregroundStyle(.secondary)
+            }
+        }
+        .onChange(of: dictation.transcript) { _, new in
+            if dictation.owner == id { words = new }
+        }
+    }
+
+    private func place() {
+        guard !words.trimmed.isEmpty else { return }
+        dictation.release()
+        withAnimation { add(words.trimmed) }
+        words = ""
+        isTyping = true
+    }
+}
+
+/// The tapped card: reword it, move it or take it off.
+private struct CardEditor: View {
+    @Binding var item: PageItem
+    let board: Board
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            TextField("Card", text: $item.text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .labelsHidden()
+                .font(.lfBody)
+                .lineLimit(1...4)
+            Menu("Move") {
+                ForEach(board.moves(for: item)) { choice in
+                    Button(choice.title) { withAnimation { item = choice.item } }
+                }
+            }
+            .menuStyle(.button)
+            .fixedSize()
+            Button("Remove", systemImage: "trash", action: remove).labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
+        .padding(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.tealLabel, lineWidth: 1.5))
+    }
+}
+
+/// One choice in the person's own words.
+private struct PickRow: View {
+    let words: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(words).font(.lfBody).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if isOn { Image(systemName: "checkmark").fontWeight(.medium).foregroundStyle(Theme.tealLabel) }
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(isOn ? Theme.tealLabel : Theme.line, lineWidth: isOn ? 1.5 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 15))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Something they've already said, ready to become a card.
+private struct StarterRow: View {
+    let words: String
+    let when: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let when { Text(when).font(.lfCaption).foregroundStyle(.secondary) }
+                    Text(words).font(.lfBody).lineSpacing(3).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "plus").foregroundStyle(Theme.tealLabel)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(SoftFill())
+            .contentShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Puts it on the board")
+    }
+}
+
+/// The page before this one, closed until they want to look.
+private struct LastTime: View {
+    let page: WorkbookPage
+    @State private var isOpen = false
+
+    var body: some View {
+        DisclosureGroup("Last time, " + page.startedAt.formatted(.dateTime.month(.wide).day()), isExpanded: $isOpen) {
+            PageContents(page: page).padding(.top, 14)
+        }
+        .font(.lfCallout)
+        .padding(.top, 8)
+    }
+}
+
+/// Everything on a page: the picture they made, then the words.
+struct PageContents: View {
+    let page: WorkbookPage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            if !page.items.isEmpty {
+                BoardView.picture(page.activity.board, page.items)
+                // A set-down list already says it on the board.
+                if case .clearing = page.activity.board {} else if let reading = page.activity.board.reading(page.items) {
+                    Quoted(words: reading.words, note: reading.note)
+                }
+            }
+            ForEach(page.answers.filter { !$0.text.trimmed.isEmpty }) { answer in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(answer.label).eyebrow()
+                    Text(answer.question).font(.lfBodyMedium)
+                    Text(answer.text).font(.lfBody).lineSpacing(4).textSelection(.enabled)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

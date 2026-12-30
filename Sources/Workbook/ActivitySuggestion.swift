@@ -19,7 +19,7 @@ enum ActivitySuggestion {
             Calendar.current.dateComponents([.day], from: date, to: now).day ?? 0
         }
         func isDue(_ activity: Activity, after days: Int) -> Bool {
-            guard let last = pages.filter({ $0.activity == activity }).map(\.updatedAt).max() else { return true }
+            guard let last = pages.filter({ $0.activityRaw == activity.id }).map(\.updatedAt).max() else { return true }
             return daysSince(last) >= days
         }
 

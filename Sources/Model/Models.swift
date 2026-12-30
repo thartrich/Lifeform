@@ -88,24 +88,46 @@ final class Season {
 /// answers, so old pages still read correctly if the wording changes.
 @Model
 final class WorkbookPage {
-    var activityRaw: String = Activity.whereIStand.rawValue
+    var activityRaw: String = "whereIStand"
     var startedAt: Date = Date()
     var updatedAt: Date = Date()
     var answers: [PageAnswer] = []
+    /// The board's cards, encoded. Empty on pages from before the boards, so
+    /// adding it leaves everything already saved as it was.
+    var boardData: Data?
     var smallTry: String = ""
     /// When the person chose to keep it. Until then it waits to be picked up.
     var keptAt: Date?
 
-    var activity: Activity { Activity(rawValue: activityRaw) ?? .whereIStand }
+    var activity: Activity { Activity.known(activityRaw) }
 
-    /// The first words on the page.
+    /// False on pages that hold only writing.
+    var hasBoard: Bool { boardData != nil }
+
+    /// The cards on its board, where the person put them.
+    var items: [PageItem] {
+        get { boardData.flatMap { try? JSONDecoder().decode([PageItem].self, from: $0) } ?? [] }
+        set { boardData = try? JSONEncoder().encode(newValue) }
+    }
+
+    /// The first words on the page: something written, something chosen, or
+    /// the cards themselves.
     var excerpt: String {
-        let written = answers.filter { $0.id != "commitment" }.map(\.text.trimmed).first { !$0.isEmpty }
-        return written ?? smallTry.trimmed
+        let filled = answers.filter { $0.id != "commitment" && !$0.text.trimmed.isEmpty }
+        if let written = filled.first(where: { !$0.isChoice }) { return written.text.trimmed }
+        if !smallTry.trimmed.isEmpty { return smallTry.trimmed }
+        if let chosen = filled.first { return chosen.text.trimmed }
+        return items.map(\.text).joined(separator: ", ")
+    }
+
+    func contains(_ words: String) -> Bool {
+        let all = [activity.title, smallTry] + answers.map(\.text) + items.map(\.text)
+        return all.joined(separator: " ").localizedStandardContains(words)
     }
 
     init(activity: Activity) {
-        self.activityRaw = activity.rawValue
+        self.activityRaw = activity.id
+        self.items = []
     }
 }
 
