@@ -10,6 +10,10 @@ extension SettingsKey {
 /// under it.
 struct TodayView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
+    #if os(macOS)
+    @Environment(\.openURL) private var openURL
+    #endif
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
@@ -26,6 +30,7 @@ struct TodayView: View {
     @State private var openedActivity: ActivityStart?
     @State private var changing: FormStart?
     @State private var height: CGFloat = 0
+    @State private var looks = 0
     #if os(iOS)
     @State private var showsSettings = false
     @State private var showsProfile = false
@@ -65,6 +70,8 @@ struct TodayView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle("Today")
+            // Looks again at Apple Intelligence after a trip to Settings.
+            .onChange(of: scenePhase) { _, phase in if phase == .active { looks += 1 } }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -125,6 +132,10 @@ struct TodayView: View {
     private var field: some View {
         VStack(spacing: 10) {
             TodayField(text: $text, place: $place, places: places, dictation: dictation, send: send)
+            Group {
+                if let reason = Placer.unavailableReason { off(reason) }
+            }
+            .id(looks)
             if let kept {
                 HStack(spacing: 8) {
                     Text(kept.message).foregroundStyle(.secondary)
@@ -143,6 +154,24 @@ struct TodayView: View {
         .onChange(of: text) { if !text.isEmpty { kept = nil } }
     }
 
+    /// Said plainly, so a quiet field never looks broken.
+    private func off(_ reason: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(reason).foregroundStyle(.secondary)
+            #if os(macOS)
+            if Placer.isOff, let url = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension") {
+                Button("Open") { openURL(url) }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.tealLabel)
+            }
+            #endif
+        }
+        .font(.lfCaption)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 6)
+    }
+
     /// Saved first, before anything else happens to it.
     private func send() {
         let words = text.trimmed
@@ -155,7 +184,7 @@ struct TodayView: View {
     }
 
     private func card(_ note: Note) -> some View {
-        PlaceCard(note: note, place: place, places: places) { result in
+        PlaceCard(note: note, season: season, place: place, places: places) { result in
             kept = result
             place = nil
         } edit: {

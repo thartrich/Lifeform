@@ -48,6 +48,7 @@ struct SettingsView: View {
                     if rhythm != .own && frequency.isRegular { macSection }
                     #endif
                     practiceSection
+                    intelligenceSection
                     welcomeSection
                 }
                 .column()
@@ -78,6 +79,20 @@ struct SettingsView: View {
         #if os(macOS)
         .frame(height: 640)
         #endif
+    }
+
+    /// Whether it's on, in plain words.
+    private var intelligenceSection: some View {
+        section("Apple Intelligence") {
+            CardGroup {
+                Text(Placer.unavailableReason
+                     ?? "On. It suggests where your words on Today belong, and it can reflect on a day, week or month. It runs on this device, and you always decide.")
+                    .font(.lfBody)
+                    .lineSpacing(3)
+                    .padding(.vertical, 12)
+            }
+        }
+        .id(scenePhase)
     }
 
     private var rhythmSection: some View {

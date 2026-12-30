@@ -7,10 +7,12 @@ struct Kept {
     var undo: (() -> Void)?
 }
 
-/// Their words, exactly as they said them, and where they could go. Lifeform
-/// doesn't answer. Nothing moves until the person says so.
+/// Their words, exactly as they said them, and where they could go. Apple
+/// Intelligence may pick one first. Lifeform doesn't answer, and nothing moves
+/// until the person says so.
 struct PlaceCard: View {
     let note: Note
+    let season: Season?
     let places: [Place]
     let kept: (Kept) -> Void
     let edit: () -> Void
@@ -26,10 +28,21 @@ struct PlaceCard: View {
     @State private var areas: [String]
     @State private var lineAreas: [String] = []
     @State private var activity: Activity?
+    @State private var reading: Reading = .waiting
+    /// Once the person has chosen, a late guess stays out of the way.
+    @State private var hasChosen = false
 
-    init(note: Note, place: Place?, places: [Place], kept: @escaping (Kept) -> Void, edit: @escaping () -> Void,
+    private enum Reading: Equatable {
+        case waiting, reading
+        case guessed(String)
+        /// Ready to choose, with the reason there's no guess.
+        case none(String?)
+    }
+
+    init(note: Note, season: Season?, place: Place?, places: [Place], kept: @escaping (Kept) -> Void, edit: @escaping () -> Void,
          changeForm: @escaping () -> Void, start: @escaping (Activity) -> Void) {
         self.note = note
+        self.season = season
         self.places = places
         self.kept = kept
         self.edit = edit
@@ -52,7 +65,7 @@ struct PlaceCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("“\(words)”").font(.lfTitle3).lineSpacing(4).textSelection(.enabled)
-            Text("Where should this go?").font(.lfCallout).foregroundStyle(.secondary)
+            status
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(places) { option in
                     Rectangle().fill(Theme.line).frame(height: 1)
@@ -77,10 +90,75 @@ struct PlaceCard: View {
         .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.line, lineWidth: 1))
         .shadow(color: .black.opacity(0.08), radius: 14, y: 5)
         .animation(.easeInOut(duration: 0.2), value: place)
+        .task { await read() }
+        .task {
+            // Slow is the same as no guess.
+            try? await Task.sleep(for: .seconds(12))
+            if reading == .reading { reading = .none(nil) }
+        }
+    }
+
+    // MARK: The guess
+
+    @ViewBuilder
+    private var status: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch reading {
+            case .waiting, .reading:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Finding where this belongs. You can choose now, too.")
+                }
+            case .guessed(let words):
+                Label("Looks like \(words). Is that right?", systemImage: "sparkles")
+            case .none(let reason):
+                Text("Where should this go?")
+                if let reason { Text(reason).font(.lfCaption) }
+            }
+        }
+        .font(.lfCallout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func read() async {
+        guard reading == .waiting else { return }
+        if Care.isNeeded(for: words) {
+            reading = .none(nil)
+            return
+        }
+        if let reason = Placer.unavailableReason {
+            reading = .none(reason)
+            return
+        }
+        reading = .reading
+        let guess = await Placer.guess(words, places: places, season: season)
+        guard reading == .reading else { return }
+        guard let guess else {
+            reading = .none("Apple Intelligence couldn't tell this time, so it's yours to choose.")
+            return
+        }
+        let suggested = guess.activityID.flatMap { id in Activity.offered.first { $0.id == id } }
+        // A place picked ahead with the plus stays. The guess only fills in the rest.
+        guard !hasChosen, place == nil || place == guess.place else {
+            reading = .none(nil)
+            return
+        }
+        place = guess.place
+        if let area = guess.area {
+            if guess.place == .line, lineAreas.isEmpty { lineAreas = [area] }
+            if guess.place == .note, areas.isEmpty { areas = [area] }
+        }
+        if activity == nil { activity = suggested }
+        reading = .guessed(guess.place.looksLike(area: guess.area.map { AreaStore.shared.name(of: $0) },
+                                                 activity: suggested?.title))
     }
 
     private func row(_ option: Place) -> some View {
-        Button { place = option } label: {
+        Button {
+            place = option
+            hasChosen = true
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: place == option ? "largecircle.fill.circle" : "circle")
                     .font(.lfTitle3)

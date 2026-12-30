@@ -32,6 +32,7 @@ enum Summarizer {
         }
     }
 
+    @MainActor
     static func reflect(on entries: [Entry], period: Period, label: String) async throws -> ReflectionDraft {
         let principlesText = PrincipleStore.shared.all
             .map { "\($0.number). \($0.title): \"\($0.line)\"" }
