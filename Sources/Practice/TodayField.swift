@@ -41,10 +41,15 @@ struct TodayField: View {
     @Binding var place: Place?
     let places: [Place]
     let dictation: Dictation
+    /// Held by the screen, so a click outside the field can let go of it.
+    @FocusState.Binding var isTyping: Bool
     let send: () -> Void
 
     @State private var id = UUID()
-    @FocusState private var isTyping: Bool
+    #if os(macOS)
+    /// Ready to type when the app opens. After that it's theirs to click.
+    private static var hasOpened = false
+    #endif
 
     private var isListening: Bool { dictation.owner == id && dictation.isListening }
     private var isEmpty: Bool { text.trimmed.isEmpty }
@@ -80,9 +85,7 @@ struct TodayField: View {
             .padding(.top, 18)
             .padding(.horizontal, 18)
             .padding(.bottom, 12)
-            .background(Theme.paper, in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(isTyping || isListening ? Theme.lineStrong : Theme.line, lineWidth: 1))
-            .shadow(color: .black.opacity(0.08), radius: 14, y: 5)
+            .modifier(FieldSurface(isActive: isTyping || isListening))
             .contentShape(RoundedRectangle(cornerRadius: 24))
             .onTapGesture { isTyping = true }
 
@@ -95,7 +98,11 @@ struct TodayField: View {
         }
         .onDisappear { if dictation.owner == id { dictation.release() } }
         #if os(macOS)
-        .onAppear { isTyping = true }
+        .onAppear {
+            guard !Self.hasOpened else { return }
+            Self.hasOpened = true
+            isTyping = true
+        }
         #endif
     }
 

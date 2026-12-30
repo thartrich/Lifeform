@@ -86,9 +86,7 @@ struct PlaceCard: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.paper, in: RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Theme.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.08), radius: 14, y: 5)
+        .modifier(FieldSurface(isActive: true))
         .animation(.easeInOut(duration: 0.2), value: place)
         .task { await read() }
         .task {

@@ -26,15 +26,14 @@ enum Theme {
         })
         #endif
     }
-    /// The outline of the field on Today while it's in use: the same grey, a
-    /// step stronger.
-    static var lineStrong: Color {
+    /// The light grey outline of the field on Today, the same in use or not.
+    static var fieldLine: Color {
         #if os(iOS)
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.42) : UIColor(white: 0, alpha: 0.28) })
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.25) : UIColor(white: 0, alpha: 0.15) })
         #else
         Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(white: 1, alpha: 0.32) : NSColor(white: 0, alpha: 0.28)
+                ? NSColor(white: 1, alpha: 0.17) : NSColor(white: 0, alpha: 0.15)
         })
         #endif
     }
@@ -276,6 +275,41 @@ struct SoftFill: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background(fill, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+/// The field on Today and the card that takes its place. The outline never
+/// changes: in use, the shadow deepens. A shadow hardly shows in dark mode, so
+/// there the surface lifts a little too.
+struct FieldSurface: ViewModifier {
+    let isActive: Bool
+
+    @AppStorage(SettingsKey.style) private var style: Style = .minimal
+    @Environment(\.colorScheme) private var scheme
+
+    private var base: Color {
+        style == .warm && scheme == .dark ? Color(red: 0.10, green: 0.176, blue: 0.23) : Theme.paper
+    }
+    private var lift: Double {
+        guard scheme == .dark else { return 0 }
+        return isActive ? 0.09 : 0.04
+    }
+    private var shade: Double {
+        if scheme == .dark { return isActive ? 0.45 : 0.2 }
+        return isActive ? 0.09 : 0.04
+    }
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24)
+        content
+            .background(Color.white.opacity(lift), in: shape)
+            .background {
+                // On the shape alone, so the words inside cast nothing.
+                shape.fill(base)
+                    .shadow(color: .black.opacity(shade), radius: isActive ? 18 : 12, y: isActive ? 5 : 2)
+            }
+            .overlay(shape.strokeBorder(Theme.fieldLine, lineWidth: 1))
+            .animation(.easeOut(duration: 0.2), value: isActive)
     }
 }
 

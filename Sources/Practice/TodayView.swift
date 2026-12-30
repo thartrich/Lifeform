@@ -31,6 +31,7 @@ struct TodayView: View {
     @State private var changing: FormStart?
     @State private var height: CGFloat = 0
     @State private var looks = 0
+    @FocusState private var isTyping: Bool
     #if os(iOS)
     @State private var showsSettings = false
     @State private var showsProfile = false
@@ -58,12 +59,14 @@ struct TodayView: View {
                     greeting
                     if showsCare { CareCard { showsCare = false } }
                     if let waiting { card(waiting) } else { field }
-                    practice
-                    if waiting == nil, let suggestion { moment(suggestion) }
+                    practice.simultaneousGesture(leave)
+                    if waiting == nil, let suggestion { moment(suggestion).simultaneousGesture(leave) }
                 }
                 .frame(maxWidth: 620)
                 .padding(24)
                 .frame(maxWidth: .infinity, minHeight: height)
+                .contentShape(Rectangle())
+                .gesture(leave)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             .scrollDismissesKeyboard(.interactively)
@@ -107,6 +110,12 @@ struct TodayView: View {
         #endif
     }
 
+    /// A click or tap anywhere outside the field lets go of it, and puts
+    /// iPhone's keyboard away. What's typed stays.
+    private var leave: some Gesture {
+        TapGesture().onEnded { isTyping = false }
+    }
+
     // MARK: Greeting
 
     private var greeting: some View {
@@ -131,7 +140,7 @@ struct TodayView: View {
 
     private var field: some View {
         VStack(spacing: 10) {
-            TodayField(text: $text, place: $place, places: places, dictation: dictation, send: send)
+            TodayField(text: $text, place: $place, places: places, dictation: dictation, isTyping: $isTyping, send: send)
             Group {
                 if let reason = Placer.unavailableReason { off(reason) }
             }
