@@ -30,6 +30,7 @@ struct LifeformApp: App {
     init() {
         // Before any screen reads a setting, so first-run defaults are right.
         Reminders.registerDefaults()
+        Reminders.shared.container = container
     }
 
     var body: some Scene {
@@ -72,23 +73,6 @@ enum MacWindow {
     static let titleBar: CGFloat = 52
 }
 
-/// The rows of the Mac sidebar.
-enum AppSection: String, CaseIterable, Identifiable {
-    case today, season, workbook, log, insights
-
-    var id: Self { self }
-    var title: String { rawValue.capitalized }
-
-    var symbol: String {
-        switch self {
-        case .today: "sunrise"
-        case .season: "leaf"
-        case .workbook: "book.pages"
-        case .log: "book.closed"
-        case .insights: "sparkles"
-        }
-    }
-}
 #endif
 
 struct RootView: View {
@@ -115,21 +99,19 @@ struct RootView: View {
         }
         .onChange(of: appearance) { _, choice in choice.apply() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                appearance.apply()
-                Task { await Reminders.shared.reschedule() }
-            }
+            if phase == .active { appearance.apply() }
+            // On the way out too, so the notes carry the latest words.
+            Task { await Reminders.shared.reschedule() }
         }
     }
 
     #if os(macOS)
-    @State private var section: AppSection? = .today
     @State private var showsProfile = false
 
     /// The Mac moves between sections in a sidebar.
     private var layout: some View {
         NavigationSplitView {
-            List(AppSection.allCases, selection: $section) { section in
+            List(AppSection.allCases, selection: selectedSection) { section in
                 Label(section.title, systemImage: section.symbol)
                     .tag(section)
             }
@@ -139,7 +121,7 @@ struct RootView: View {
             }
         } detail: {
             Group {
-                switch section ?? .today {
+                switch state.section {
                 case .today: TodayView()
                 case .season: SeasonView()
                 case .workbook: WorkbookView()
@@ -150,6 +132,10 @@ struct RootView: View {
             .frame(minWidth: 480)
         }
         .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight - MacWindow.titleBar)
+    }
+
+    private var selectedSection: Binding<AppSection?> {
+        Binding { state.section } set: { if let section = $0 { state.section = section } }
     }
 
     /// The person at the foot of the sidebar, with Settings beside them.
@@ -179,12 +165,12 @@ struct RootView: View {
     /// iPhone and iPad keep the tab bar. Five tabs is all an iPhone shows, so
     /// Settings opens from Today.
     private var layout: some View {
-        TabView {
-            Tab("Today", systemImage: "sunrise") { TodayView() }
-            Tab("Season", systemImage: "leaf") { SeasonView() }
-            Tab("Workbook", systemImage: "book.pages") { WorkbookView() }
-            Tab("Log", systemImage: "book.closed") { LogView() }
-            Tab("Insights", systemImage: "sparkles") { InsightsView() }
+        TabView(selection: $state.section) {
+            Tab("Today", systemImage: "sunrise", value: AppSection.today) { TodayView() }
+            Tab("Season", systemImage: "leaf", value: AppSection.season) { SeasonView() }
+            Tab("Workbook", systemImage: "book.pages", value: AppSection.workbook) { WorkbookView() }
+            Tab("Log", systemImage: "book.closed", value: AppSection.log) { LogView() }
+            Tab("Insights", systemImage: "sparkles", value: AppSection.insights) { InsightsView() }
         }
     }
     #endif

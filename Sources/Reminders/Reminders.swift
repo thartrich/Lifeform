@@ -1,9 +1,12 @@
 import Foundation
 import Observation
+import SwiftData
 import UserNotifications
 #if os(macOS)
 import AppKit
 import ServiceManagement
+#else
+import UIKit
 #endif
 
 enum SettingsKey {
@@ -12,14 +15,13 @@ enum SettingsKey {
     static let onboarded = "onboarded"
     static let values = "values"
     static let rhythm = "rhythm"
+    /// What earlier versions kept, read once to start the frequency from.
     static let reachOut = "reachOut"
     static let setWeekday = "setWeekday"
     static let lookBackWeekday = "lookBackWeekday"
     static let principlesPerDay = "principlesPerDay"
-    static let scheduledReminderOn = "scheduledReminderOn"
     static let reminderHour = "reminderHour"
     static let reminderMinute = "reminderMinute"
-    static let lookBackReminderOn = "lookBackReminderOn"
     static let lookBackHour = "lookBackHour"
     static let lookBackMinute = "lookBackMinute"
     static let nudgeOnUnlock = "nudgeOnUnlock"
@@ -37,6 +39,24 @@ extension Notification.Name {
     static let openMainWindow = Notification.Name("Lifeform.openMainWindow")
 }
 
+/// The places in the app: rows of the Mac sidebar, tabs on iPhone.
+enum AppSection: String, CaseIterable, Identifiable {
+    case today, season, workbook, log, insights
+
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+
+    var symbol: String {
+        switch self {
+        case .today: "sunrise"
+        case .season: "leaf"
+        case .workbook: "book.pages"
+        case .log: "book.closed"
+        case .insights: "sparkles"
+        }
+    }
+}
+
 /// The full-screen moments of the app. One shows at a time.
 enum AppSheet: String, Identifiable {
     case welcome, practice, close
@@ -51,34 +71,33 @@ enum AppSheet: String, Identifiable {
 final class AppState {
     static let shared = AppState()
     var sheet: AppSheet?
+    var section: AppSection = .today
 }
 
-/// Local notifications, sent only when the person has asked Lifeform to reach
-/// out. No server is involved.
+/// Local notifications, as often as the person chose and never by default. All
+/// of them are planned on this device, with no server involved.
 @MainActor
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Reminders()
 
     private let center = UNUserNotificationCenter.current()
     private let defaults = UserDefaults.standard
-    private let setPrefix = "morning-"
-    private let closePrefix = "close-"
+    private var planning: Task<Void, Never>?
+
+    /// The person's log, to quote their commitment and their reason.
+    var container: ModelContainer?
 
     static func registerDefaults() {
-        #if os(macOS)
-        let scheduled = false   // On the Mac, unlocking is the main reminder.
-        #else
-        let scheduled = true
-        #endif
+        let reachedOut = UserDefaults.standard.bool(forKey: SettingsKey.reachOut)
         UserDefaults.standard.register(defaults: [
-            SettingsKey.reachOut: false,
+            SettingsKey.frequency: (reachedOut ? Frequency.rhythm : .never).rawValue,
+            SettingsKey.notifyWeekday: 2,     // Monday
+            SettingsKey.showsWords: true,
             SettingsKey.setWeekday: 2,        // Monday
             SettingsKey.lookBackWeekday: 1,   // Sunday
             SettingsKey.principlesPerDay: 3,
-            SettingsKey.scheduledReminderOn: scheduled,
             SettingsKey.reminderHour: 7,
             SettingsKey.reminderMinute: 30,
-            SettingsKey.lookBackReminderOn: true,
             SettingsKey.lookBackHour: 21,
             SettingsKey.lookBackMinute: 0,
             SettingsKey.nudgeOnUnlock: true,
@@ -92,27 +111,49 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     func configure() {
         Self.registerDefaults()
         center.delegate = self
+        // The three are counted from now for anyone updating.
+        if defaults.object(forKey: SettingsKey.lastHereAt) == nil { defaults.set(Date(), forKey: SettingsKey.lastHereAt) }
     }
 
-    private var reachesOut: Bool {
-        defaults.bool(forKey: SettingsKey.reachOut) && Rhythm.saved != .own
-    }
-
-    /// Call when the person changes whether Lifeform reaches out. Permission is
+    /// Call when the person changes how often they're notified. Permission is
     /// asked for only once they've said yes.
-    func reachOutChanged() async {
-        if reachesOut {
+    func frequencyChanged() async {
+        let frequency = Frequency.saved
+        if frequency != .never {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
         }
         #if os(macOS)
         // Noticing the first unlock only works while the app is running.
-        if reachesOut {
+        if frequency.isRegular {
             try? SMAppService.mainApp.register()
         } else {
             try? await SMAppService.mainApp.unregister()
         }
         #endif
-        await reschedule()
+        markHere()
+    }
+
+    /// Whether the system is holding back notifications the person asked for.
+    func isBlocked() async -> Bool {
+        guard Frequency.saved != .never else { return false }
+        return await center.notificationSettings().authorizationStatus == .denied
+    }
+
+    /// Where the system keeps Lifeform's notification permission.
+    static var systemSettingsURL: URL? {
+        #if os(macOS)
+        return URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        #else
+        return URL(string: UIApplication.openNotificationSettingsURLString)
+        #endif
+    }
+
+    /// The person wrote something or changed these choices, so the count of
+    /// unanswered notes and the quiet stretch both begin again.
+    func markHere() {
+        defaults.set(Date(), forKey: SettingsKey.lastHereAt)
+        defaults.set(0, forKey: SettingsKey.nudgesSinceHere)
+        Task { await reschedule() }
     }
 
     // MARK: Where the current day, week or month stands
@@ -128,82 +169,107 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         defaults.set(Date(), forKey: SettingsKey.lastSetAt)
         defaults.set(intention, forKey: SettingsKey.openIntention)
         center.removeAllDeliveredNotifications()
-        Task { await reschedule() }
+        markHere()
     }
 
     func markClosed() {
         defaults.removeObject(forKey: SettingsKey.openIntention)
         center.removeAllDeliveredNotifications()
-        Task { await reschedule() }
+        markHere()
     }
 
-    // MARK: Scheduled reminders
+    // MARK: Planning
 
-    /// Schedules a short run of reminders. If the app isn't opened for a while
-    /// they run out by themselves, so someone who has gone quiet isn't chased.
+    /// Plans the next few notes. Runs one at a time, so two changes close
+    /// together can't leave an old plan behind.
     func reschedule() async {
+        let before = planning
+        let task = Task {
+            await before?.value
+            await plan()
+        }
+        planning = task
+        await task.value
+    }
+
+    private func plan() async {
+        let kinds: [ReminderPlan.Kind] = [.set, .carry, .close, .quiet]
         let pending = await center.pendingNotificationRequests().map(\.identifier)
-        center.removePendingNotificationRequests(
-            withIdentifiers: pending.filter { $0.hasPrefix(setPrefix) || $0.hasPrefix(closePrefix) })
-
-        guard reachesOut else { return }
-        if defaults.bool(forKey: SettingsKey.scheduledReminderOn) { await scheduleSetting() }
-        if defaults.bool(forKey: SettingsKey.lookBackReminderOn) { await scheduleLookBack() }
-    }
-
-    private func scheduleSetting() async {
-        let rhythm = Rhythm.saved
-        let runs = switch rhythm {
-        case .daily: 7
-        case .weekly: 3
-        case .monthly: 2
-        case .own: 0
-        }
-        var date = Date()
-        for run in 0..<runs {
-            guard let interval = rhythm.interval(containing: date) else { return }
-            date = interval.end
-            if run == 0 && isSet { continue }
-            await schedule(id: setPrefix + Self.dayKey(interval.start), on: interval.start,
-                           hour: SettingsKey.reminderHour, minute: SettingsKey.reminderMinute,
-                           content: Self.settingContent(for: interval.start))
+        center.removePendingNotificationRequests(withIdentifiers: pending.filter { id in
+            kinds.contains { id.hasPrefix($0.rawValue + "-") }
+        })
+        let plan = currentPlan
+        for note in plan.regular + [plan.quiet].compactMap({ $0 }) where note.date > Date() {
+            let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: note.date)
+            let request = UNNotificationRequest(identifier: note.kind.rawValue + "-" + Self.dayKey(note.date),
+                                                content: content(for: note),
+                                                trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+            try? await center.add(request)
         }
     }
 
-    /// Only for an intention that's been set, and in the person's own words.
-    private func scheduleLookBack() async {
-        guard isSet, let intention = defaults.string(forKey: SettingsKey.openIntention),
-              let interval = Rhythm.saved.interval(containing: Date()) else { return }
-        let calendar = Calendar.current
-        var day = interval.start
-        switch Rhythm.saved {
-        case .weekly:
-            let weekday = defaults.integer(forKey: SettingsKey.lookBackWeekday)
-            day = (0..<7)
-                .compactMap { calendar.date(byAdding: .day, value: $0, to: interval.start) }
-                .first { calendar.component(.weekday, from: $0) == weekday } ?? interval.start
-        case .monthly:
-            day = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.start
-        case .daily, .own:
-            break
-        }
+    private var currentPlan: ReminderPlan {
+        var plan = ReminderPlan(
+            frequency: .saved, rhythm: .saved,
+            since: defaults.object(forKey: SettingsKey.lastHereAt) as? Date ?? Date(),
+            lastSetAt: defaults.object(forKey: SettingsKey.lastSetAt) as? Date,
+            hasOpenIntention: defaults.string(forKey: SettingsKey.openIntention) != nil,
+            hour: defaults.integer(forKey: SettingsKey.reminderHour),
+            minute: defaults.integer(forKey: SettingsKey.reminderMinute),
+            lookBackHour: defaults.integer(forKey: SettingsKey.lookBackHour),
+            lookBackMinute: defaults.integer(forKey: SettingsKey.lookBackMinute),
+            weekday: defaults.integer(forKey: SettingsKey.notifyWeekday),
+            lookBackWeekday: defaults.integer(forKey: SettingsKey.lookBackWeekday))
+        #if os(macOS)
+        plan.skipsSetting = defaults.bool(forKey: SettingsKey.nudgeOnUnlock)
+        #endif
+        return plan
+    }
+
+    // MARK: Words
+
+    /// The person's own words, or a plain line when they'd rather not have
+    /// them on a locked screen.
+    private func content(for note: ReminderPlan.Note) -> UNMutableNotificationContent {
+        let showsWords = defaults.bool(forKey: SettingsKey.showsWords)
+        let intention = showsWords ? defaults.string(forKey: SettingsKey.openIntention) ?? "" : ""
         let content = UNMutableNotificationContent()
-        content.title = Rhythm.saved.closeTitle
-        content.body = intention.isEmpty ? "How did it go?" : "“\(intention)” Did you carry it?"
         content.sound = .default
-        await schedule(id: closePrefix + Self.dayKey(day), on: day,
-                       hour: SettingsKey.lookBackHour, minute: SettingsKey.lookBackMinute, content: content)
+        switch note.kind {
+        case .set:
+            let lines = showsWords ? PrincipleStore.shared.all.map(\.line).filter { !$0.isEmpty } : []
+            content.title = "Arrive whole."
+            content.body = lines.isEmpty
+                ? "Your practice is here when you are."
+                : lines[Principles.dayNumber(for: note.date) % lines.count]
+        case .carry:
+            content.title = Rhythm.saved == .monthly ? "This month" : "This week"
+            content.body = intention.isEmpty ? "A moment for what you set in motion." : "“\(intention)”"
+        case .close:
+            content.title = Rhythm.saved.closeTitle
+            content.body = intention.isEmpty ? "A moment to look back." : "“\(intention)” Did you carry it?"
+        case .quiet:
+            let question = "Is it still the life you want?"
+            let season = showsWords ? openSeason : nil
+            if let season, !season.commitment.trimmed.isEmpty {
+                content.title = season.commitment.trimmed
+                content.body = season.motive.trimmed.isEmpty
+                    ? question
+                    : "What made you want this: “\(season.motive.trimmed)” \(question)"
+            } else if showsWords, !ProfileStore.shared.fullLife.isEmpty {
+                content.title = "A full life, in your words"
+                content.body = "“\(ProfileStore.shared.fullLife)” \(question)"
+            } else {
+                content.title = "A quiet moment"
+                content.body = "Your words are here whenever you want them."
+            }
+        }
+        return content
     }
 
-    private func schedule(id: String, on day: Date, hour: String, minute: String,
-                          content: UNMutableNotificationContent) async {
-        let calendar = Calendar.current
-        guard let fireDate = calendar.date(bySettingHour: defaults.integer(forKey: hour),
-                                           minute: defaults.integer(forKey: minute), second: 0, of: day),
-              fireDate > Date() else { return }
-        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    private var openSeason: Season? {
+        let newestFirst = FetchDescriptor<Season>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        return try? container?.mainContext.fetch(newestFirst).first { $0.endedAt == nil }
     }
 
     private static func dayKey(_ date: Date) -> String {
@@ -211,24 +277,17 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    private static func settingContent(for date: Date) -> UNMutableNotificationContent {
-        let content = UNMutableNotificationContent()
-        content.title = "Arrive whole."
-        let lines = PrincipleStore.shared.all.map(\.line).filter { !$0.isEmpty }
-        content.body = lines.isEmpty
-            ? "Your practice is here when you are."
-            : lines[Principles.dayNumber(for: date) % lines.count]
-        content.sound = .default
-        return content
-    }
-
     // MARK: Mac unlock
 
     /// Called when the Mac is unlocked, wakes, or logs in. Acts once per day,
-    /// week or month, if the person asked to be reached and hasn't set an
-    /// intention yet.
+    /// week or month, if the person asked to be notified and hasn't set an
+    /// intention yet. After three with nothing written, it stops too.
     func startOfDayDetected() async {
-        guard reachesOut, defaults.bool(forKey: SettingsKey.nudgeOnUnlock), !isSet,
+        let frequency = Frequency.saved
+        guard frequency.isRegular, defaults.bool(forKey: SettingsKey.nudgeOnUnlock), !isSet,
+              defaults.integer(forKey: SettingsKey.nudgesSinceHere) < ReminderPlan.limit,
+              // Once a week or a few times a week keeps to those days here too.
+              frequency == .rhythm || currentPlan.hasNote(on: Date()),
               let interval = Rhythm.saved.interval(containing: Date()) else { return }
         if let last = defaults.object(forKey: SettingsKey.lastNudgeAt) as? Date, interval.holds(last) { return }
         if defaults.bool(forKey: SettingsKey.limitToMorning) {
@@ -239,12 +298,13 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
 
         defaults.set(Date(), forKey: SettingsKey.lastNudgeAt)
+        defaults.set(defaults.integer(forKey: SettingsKey.nudgesSinceHere) + 1, forKey: SettingsKey.nudgesSinceHere)
 
         if defaults.bool(forKey: SettingsKey.unlockOpensPractice) {
             open(.practice)
         } else {
             let request = UNNotificationRequest(identifier: "unlock-" + Self.dayKey(Date()),
-                                                content: Self.settingContent(for: Date()),
+                                                content: content(for: .init(kind: .set, date: Date())),
                                                 trigger: nil)
             try? await center.add(request)
         }
@@ -253,10 +313,30 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     func open(_ sheet: AppSheet) {
         // Never swap away something the person is in the middle of writing.
         if AppState.shared.sheet == nil { AppState.shared.sheet = sheet }
+        showWindow()
+    }
+
+    private func showWindow() {
         #if os(macOS)
         NotificationCenter.default.post(name: .openMainWindow, object: nil)
         NSApp.activate()
         #endif
+    }
+
+    /// Goes where a tapped notification points.
+    private func answer(_ id: String) {
+        switch id.split(separator: "-").first.map(String.init) {
+        case ReminderPlan.Kind.close.rawValue:
+            open(.close)
+        case ReminderPlan.Kind.quiet.rawValue:
+            AppState.shared.section = .season
+            showWindow()
+        case ReminderPlan.Kind.carry.rawValue:
+            AppState.shared.section = .today
+            showWindow()
+        default:
+            open(.practice)
+        }
     }
 
     // MARK: UNUserNotificationCenterDelegate
@@ -268,7 +348,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        let isLookBack = response.notification.request.identifier.hasPrefix("close-")
-        await MainActor.run { Reminders.shared.open(isLookBack ? .close : .practice) }
+        let id = response.notification.request.identifier
+        await MainActor.run { Reminders.shared.answer(id) }
     }
 }

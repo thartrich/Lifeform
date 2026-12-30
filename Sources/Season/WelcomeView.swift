@@ -219,7 +219,7 @@ struct IntroRow<Mark: View>: View {
 }
 
 /// The questions: your name and photo, what you value, a principle you live by, the season you're
-/// in, then your rhythm. A person without principles picks a few words to start
+/// in, your rhythm, then how often to be notified. A person without principles picks a few words to start
 /// from, or answers three short questions. The lines are always theirs.
 /// Every question can be left empty and answered later.
 struct WelcomeQuestions: View {
@@ -233,7 +233,7 @@ struct WelcomeQuestions: View {
         case moment, heart, words
         /// The principles written so far.
         case principles
-        case season, rhythm
+        case season, rhythm, notifications
 
         /// Which of the five dots it belongs to.
         var part: Int {
@@ -242,7 +242,7 @@ struct WelcomeQuestions: View {
             case .values: 1
             case .pick, .moment, .heart, .words, .principles: 2
             case .season: 3
-            case .rhythm: 4
+            case .rhythm, .notifications: 4
             }
         }
     }
@@ -253,7 +253,7 @@ struct WelcomeQuestions: View {
     @Query private var seasons: [Season]
     @AppStorage(SettingsKey.values) private var savedValues = ""
     @AppStorage(SettingsKey.rhythm) private var savedRhythm: Rhythm = .daily
-    @AppStorage(SettingsKey.reachOut) private var savedReachOut = false
+    @AppStorage(SettingsKey.frequency) private var savedFrequency: Frequency = .never
     @AppStorage(SettingsKey.onboarded) private var onboarded = false
 
     @State private var step: Step = .you
@@ -261,7 +261,8 @@ struct WelcomeQuestions: View {
     @State private var profile = ProfileDraft()
     @State private var values = ""
     @State private var rhythm: Rhythm = .daily
-    @State private var wantsReach = false
+    /// nil until they choose, so it follows the rhythm they pick.
+    @State private var pickedFrequency: Frequency?
     @State private var draft = SeasonDraft()
 
     @State private var picks = PrinciplePicks()
@@ -309,7 +310,7 @@ struct WelcomeQuestions: View {
         profile = ProfileDraft(.shared)
         values = savedValues
         rhythm = savedRhythm
-        wantsReach = savedReachOut
+        if mode == .setup { pickedFrequency = Frequency.saved }
         if mode == .setup, let openSeason { draft = SeasonDraft(openSeason) }
     }
 
@@ -357,6 +358,8 @@ struct WelcomeQuestions: View {
             }
         case .rhythm:
             rhythmPage
+        case .notifications:
+            notificationsPage
         }
     }
 
@@ -425,16 +428,23 @@ struct WelcomeQuestions: View {
                     }
                 }
             }
-            if rhythm != .own {
-                Text("Should Lifeform reach out?")
-                    .font(.lfBodyMedium)
-                    .padding(.top, 12)
-                VStack(spacing: 8) {
-                    ChoiceRow(title: "Reach out to me", detail: "At times I choose, in my own words", isOn: wantsReach) {
-                        wantsReach = true
-                    }
-                    ChoiceRow(title: "I'll come to it", detail: "No notifications, no badge", isOn: !wantsReach) {
-                        wantsReach = false
+        }
+    }
+
+    /// Their choice, or the one that goes with the rhythm.
+    private var frequency: Frequency {
+        if let pickedFrequency, Frequency.options(for: rhythm).contains(pickedFrequency) { return pickedFrequency }
+        return .suggested(for: rhythm)
+    }
+
+    private var notificationsPage: some View {
+        page("Notifications", "How often should Lifeform notify you?",
+             detail: "You can change this, and the times, in Settings.") {
+            VStack(spacing: 8) {
+                ForEach(Frequency.options(for: rhythm)) { option in
+                    ChoiceRow(title: option.title(for: rhythm), detail: option.detail(for: rhythm),
+                              isOn: frequency == option) {
+                        pickedFrequency = option
                     }
                 }
             }
@@ -492,7 +502,7 @@ struct WelcomeQuestions: View {
         switch step {
         case .pick: picks.isEmpty ? "Next" : (picks.names.count == 1 ? "Keep it" : "Keep them")
         case .words: "Keep it"
-        case .rhythm: mode == .setup ? "Done" : (draft.isEmpty ? "Start" : "Start the season")
+        case .notifications: mode == .setup ? "Done" : (draft.isEmpty ? "Start" : "Start the season")
         default: "Next"
         }
     }
@@ -516,7 +526,8 @@ struct WelcomeQuestions: View {
             go(to: .principles)
         case .principles: go(to: .season)
         case .season: go(to: .rhythm)
-        case .rhythm: finish()
+        case .rhythm: go(to: .notifications)
+        case .notifications: finish()
         }
     }
 
@@ -531,6 +542,7 @@ struct WelcomeQuestions: View {
         case .principles: go(to: .values)
         case .season: go(to: store.all.isEmpty ? .pick : .principles)
         case .rhythm: go(to: .season)
+        case .notifications: go(to: .rhythm)
         }
     }
 
@@ -555,10 +567,10 @@ struct WelcomeQuestions: View {
             context.insert(draft.makeSeason())
         }
         try? context.save()
-        savedReachOut = wantsReach && rhythm != .own
+        savedFrequency = frequency
         onboarded = true
         dismiss()
-        Task { await Reminders.shared.reachOutChanged() }
+        Task { await Reminders.shared.frequencyChanged() }
     }
 }
 

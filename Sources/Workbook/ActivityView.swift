@@ -290,6 +290,7 @@ struct ActivityView: View {
         if let page, page.keptAt == nil { page.keptAt = Date() }
         if carrying { nextIntention = smallTry.trimmed }
         try? context.save()
+        if page != nil { Reminders.shared.markHere() }
         dismiss()
     }
 }

@@ -7,14 +7,14 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKey.appearance) private var appearance: Appearance = .system
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
-    @AppStorage(SettingsKey.reachOut) private var reachOut = false
+    @AppStorage(SettingsKey.frequency) private var frequency: Frequency = .never
+    @AppStorage(SettingsKey.notifyWeekday) private var notifyWeekday = 2
+    @AppStorage(SettingsKey.showsWords) private var showsWords = true
     @AppStorage(SettingsKey.setWeekday) private var setWeekday = 2
     @AppStorage(SettingsKey.lookBackWeekday) private var lookBackWeekday = 1
     @AppStorage(SettingsKey.principlesPerDay) private var principlesPerDay = 3
-    @AppStorage(SettingsKey.scheduledReminderOn) private var scheduledOn = true
     @AppStorage(SettingsKey.reminderHour) private var hour = 7
     @AppStorage(SettingsKey.reminderMinute) private var minute = 30
-    @AppStorage(SettingsKey.lookBackReminderOn) private var lookBackOn = true
     @AppStorage(SettingsKey.lookBackHour) private var lookBackHour = 21
     @AppStorage(SettingsKey.lookBackMinute) private var lookBackMinute = 0
     #if os(macOS)
@@ -26,9 +26,13 @@ struct SettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     #endif
 
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isBlocked = false
+
     /// Anything here that changes the reminders, in one value to watch.
     private var schedule: [Int] {
-        [setWeekday, lookBackWeekday, hour, minute, lookBackHour, lookBackMinute, scheduledOn ? 1 : 0, lookBackOn ? 1 : 0]
+        [setWeekday, lookBackWeekday, notifyWeekday, hour, minute, lookBackHour, lookBackMinute]
     }
 
     var body: some View {
@@ -39,9 +43,9 @@ struct SettingsView: View {
                         AppearancePicker(selection: $appearance)
                     }
                     rhythmSection
-                    if rhythm != .own { reachSection }
+                    notificationSection
                     #if os(macOS)
-                    if rhythm != .own && reachOut { macSection }
+                    if rhythm != .own && frequency.isRegular { macSection }
                     #endif
                     practiceSection
                     welcomeSection
@@ -62,9 +66,15 @@ struct SettingsView: View {
         #endif
         .tint(Theme.tealLabel)
         .onChange(of: appearance) { _, choice in choice.apply() }
-        .onChange(of: rhythm) { reachChanged() }
-        .onChange(of: reachOut) { reachChanged() }
-        .onChange(of: schedule) { Task { await Reminders.shared.reschedule() } }
+        .onChange(of: rhythm) {
+            // Some choices only make sense with a day, week or month to mark.
+            if !Frequency.options(for: rhythm).contains(frequency) { frequency = .never }
+            Reminders.shared.markHere()
+        }
+        .onChange(of: frequency) { frequencyChanged() }
+        .onChange(of: schedule) { Reminders.shared.markHere() }
+        .onChange(of: showsWords) { Task { await Reminders.shared.reschedule() } }
+        .task(id: scenePhase) { isBlocked = await Reminders.shared.isBlocked() }
         #if os(macOS)
         .frame(height: 640)
         #endif
@@ -86,20 +96,59 @@ struct SettingsView: View {
         }
     }
 
-    private var reachSection: some View {
-        section("Reaching out", footer: reachOut
-                ? "Look back reminders quote the intention you set. If you're away for a while, reminders stop by themselves."
-                : "Lifeform sends nothing and waits for you.") {
+    private var notificationSection: some View {
+        section("Notifications", footer: notificationFooter) {
             CardGroup {
-                switchRow("Reach out to me", $reachOut)
-                if reachOut {
-                    switchRow(rhythm == .daily ? "Morning" : "Set an intention", $scheduledOn)
-                    if scheduledOn { timeRow("At", hour: $hour, minute: $minute) }
-                    switchRow(rhythm == .daily ? "Evening" : "Look back", $lookBackOn)
-                    if lookBackOn { timeRow("At", hour: $lookBackHour, minute: $lookBackMinute) }
+                row("How often") {
+                    Picker("How often", selection: $frequency) {
+                        ForEach(Frequency.options(for: rhythm)) { Text($0.title(for: rhythm)).tag($0) }
+                    }
+                }
+                if frequency == .weekly {
+                    row("On") { weekdayPicker("On", $notifyWeekday) }
+                }
+                if frequency == .rhythm {
+                    if !unlockSetsIntention { timeRow("Set an intention at", hour: $hour, minute: $minute) }
+                    timeRow("Look back at", hour: $lookBackHour, minute: $lookBackMinute)
+                } else if frequency != .never {
+                    timeRow("At", hour: $hour, minute: $minute)
+                }
+                if frequency != .never { switchRow("Show my words", $showsWords) }
+                if isBlocked {
+                    Button {
+                        if let url = Reminders.systemSettingsURL { openURL(url) }
+                    } label: {
+                        Text("Notifications are off for Lifeform. Open system settings")
+                            .multilineTextAlignment(.leading)
+                            .foregroundStyle(Theme.tealLabel)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
+    }
+
+    private var notificationFooter: String {
+        switch frequency {
+        case .never:
+            return "Lifeform sends nothing and waits for you."
+        case .quiet:
+            return "One note with your own reason if you've been away a while, then nothing. Turn off Show my words to keep them off a locked screen."
+        default:
+            let quiet = rhythm == .own ? "" : " Later, one last note brings back your own reason."
+            return "If three in a row bring nothing, they stop.\(quiet) Turn off Show my words to keep them off a locked screen."
+        }
+    }
+
+    /// On the Mac, opening at the first unlock takes the place of that note.
+    private var unlockSetsIntention: Bool {
+        #if os(macOS)
+        return nudgeOnUnlock
+        #else
+        return false
+        #endif
     }
 
     private var practiceSection: some View {
@@ -164,6 +213,7 @@ struct SettingsView: View {
         section("This Mac", footer: "Happens the first time you get onto your Mac, only if you haven't set an intention yet. Keep Lifeform open at login so it can notice.") {
             CardGroup {
                 switchRow("When I first unlock my Mac", $nudgeOnUnlock)
+                    .onChange(of: nudgeOnUnlock) { Task { await Reminders.shared.reschedule() } }
                 if nudgeOnUnlock {
                     row("Then") {
                         Picker("Then", selection: $unlockOpensPractice) {
@@ -261,9 +311,10 @@ struct SettingsView: View {
         }
     }
 
-    private func reachChanged() {
+    private func frequencyChanged() {
         Task {
-            await Reminders.shared.reachOutChanged()
+            await Reminders.shared.frequencyChanged()
+            isBlocked = await Reminders.shared.isBlocked()
             #if os(macOS)
             launchAtLogin = SMAppService.mainApp.status == .enabled
             #endif
