@@ -37,54 +37,102 @@ enum Placer {
         #endif
     }
 
-    /// nil when it can't tell, or declines. Plain words are asked for and read
-    /// here, because the model turns down more painful subjects, such as
-    /// grief, when it has to fill in a form.
+    /// Loads the model while they type, so the first guess isn't slow.
     @MainActor
-    static func guess(_ words: String, places: [Place], season: Season?) async -> Guess? {
+    static func prepare() {
+        guard warm == nil, unavailableReason == nil else { return }
+        let session = LanguageModelSession(model: model, instructions: sorter)
+        session.prewarm()
+        warm = session
+    }
+
+    @MainActor private static var warm: LanguageModelSession?
+
+    /// Plain words are asked for and read here, because the model turns down
+    /// more painful subjects, such as grief, when it has to fill in a form.
+    private static var model: SystemLanguageModel { SystemLanguageModel(guardrails: .permissiveContentTransformations) }
+
+    private static let sorter = "You sort short texts into categories. You only answer with the category, never with advice or comments."
+
+    /// Its best guess. It asks a short question first and a shorter one if the
+    /// answer can't be read, and gives up only when both fail.
+    @MainActor
+    static func guess(_ words: String, places: [Place], season: Season?) async -> Result<Guess, Miss> {
         let store = AreaStore.shared
         let areas = store.all.map { Guess.Option(id: $0, name: store.name(of: $0)) }
-        let activities = Activity.offered
-        let named = activities.map { Guess.Option(id: $0.id, name: $0.title) }
-
-        var kinds = ["note: a thought, a feeling, a memory, a plan or a thing to do. When unsure, choose note.",
-                     "line: a lasting wish for how one part of their life should be, usually starting with \"I want\"."]
-        if places.contains(.form) {
-            kinds.append("change: their commitment is too much, too little or no longer fits.")
-        }
-        kinds.append("activity: they are stuck, torn or unsure, and one of the activities would help them work it out.")
-
-        let instructions = """
-        You sort what a person wrote in their private journal app. You never reply to them or comment. \
-        Their words can be about hard things such as grief, illness or worry. That is fine, and sorting them is safe.
-
-        Choose one place:
-        \(kinds.map { "- " + $0 }.joined(separator: "\n"))
-
-        The activities:
-        \(activities.map { "- \($0.title): \($0.summary)" }.joined(separator: "\n"))
-
-        Answer with exactly these three lines and nothing else:
-        place: one word from \(places.map(\.keyword).joined(separator: ", "))
-        area: the part of life it is about, copied from their list, or none
-        activity: the activity's name, copied from the list, or none
-        """
-        let commitment = season?.commitment.trimmed ?? ""
-        let prompt = """
-        The parts of their life: \(areas.map(\.name).joined(separator: ", "))
-        \(commitment.isEmpty ? "" : "Their commitment: \(commitment.prefix(200))\n")
-        What they wrote:
-        \"\"\"
-        \(words.prefix(1_500))
-        \"\"\"
-        """
+        let said = String(words.prefix(1_500))
+        var miss: Miss
         do {
-            let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
-            let session = LanguageModelSession(model: model, instructions: instructions)
-            let reply = try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.1))
-            return Guess.read(reply.content, places: places, areas: areas, activities: named)
+            let reply = try await ask(question(said, places: places, areas: areas, commitment: season?.commitment.trimmed ?? ""))
+            if var guess = Guess.read(reply, places: places, areas: areas) {
+                if guess.place == .activity { guess.activityID = await activity(for: said) }
+                return .success(guess)
+            }
+            miss = Miss(unreadable: reply)
         } catch {
-            return nil
+            miss = Miss(error)
         }
+        guard miss.reason != .language, miss.reason != .notReady else { return .failure(miss) }
+
+        // Anything can be a note, so the area is all that's left to find.
+        do {
+            let reply = try await ask("""
+            Text: \(said)
+
+            Which one is the text about: \(areas.map(\.name).joined(separator: ", ")), or none? Answer with that one only.
+            """)
+            return .success(Guess(place: .note, area: Guess.pick(reply, from: areas)))
+        } catch {
+            return .failure(miss.reason == .unreadable ? Miss(error) : miss)
+        }
+    }
+
+    private static func question(_ said: String, places: [Place], areas: [Guess.Option], commitment: String) -> String {
+        var kinds = ["note = a thought, a plan, something to do, something that happened. Use this for most texts."]
+        kinds.append("line = one lasting sentence for how a part of life should be")
+        if places.contains(.form) { kinds.append("change = the commitment is too much, too little or no longer fits") }
+        kinds.append("activity = stuck, torn or unsure, and wants to work it out")
+
+        var examples = ["\"I should call my brother back\" is note", "\"Slow weekends, with the phone in a drawer\" is line"]
+        if places.contains(.form) { examples.append("\"Every morning is too much right now\" is change") }
+        examples.append("\"I can't decide what to say no to\" is activity")
+
+        return """
+        Places:
+        \(kinds.joined(separator: "\n"))
+
+        Examples:
+        \(examples.joined(separator: "\n"))
+
+        Parts of life: \(areas.map(\.name).joined(separator: ", "))
+        \(commitment.isEmpty ? "" : "Commitment: \(commitment.prefix(200))\n")
+        Text: \(said)
+
+        Always choose the closest place. Answer in two lines:
+        place: \(places.map(\.keyword).joined(separator: " or "))
+        area: the closest part of life from the list, or none
+        """
+    }
+
+    /// The activity that fits best, or nil to let them choose.
+    @MainActor
+    private static func activity(for said: String) async -> String? {
+        let offered = Activity.offered
+        let reply = try? await ask("""
+        Activities:
+        \(offered.map { "\($0.title): \($0.summary)" }.joined(separator: "\n"))
+
+        Text: \(said)
+
+        Which activity fits the text best? Answer with its name only.
+        """)
+        return reply.flatMap { Guess.pick($0, from: offered.map { Guess.Option(id: $0.id, name: $0.title) }) }
+    }
+
+    /// A new session each time, so nothing they wrote before is remembered.
+    @MainActor
+    private static func ask(_ question: String) async throws -> String {
+        let session = LanguageModelSession(model: model, instructions: sorter)
+        return try await session.respond(to: question, options: GenerationOptions(temperature: 0.1)).content
     }
 }

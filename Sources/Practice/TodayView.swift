@@ -160,7 +160,11 @@ struct TodayView: View {
                 .font(.lfCallout)
             }
         }
-        .onChange(of: text) { if !text.isEmpty { kept = nil } }
+        .onChange(of: text) {
+            guard !text.isEmpty else { return }
+            kept = nil
+            Placer.prepare()
+        }
     }
 
     /// Said plainly, so a quiet field never looks broken.

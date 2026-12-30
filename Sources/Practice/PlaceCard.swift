@@ -31,12 +31,16 @@ struct PlaceCard: View {
     @State private var reading: Reading = .waiting
     /// Once the person has chosen, a late guess stays out of the way.
     @State private var hasChosen = false
+    @State private var showsDetail = false
 
     private enum Reading: Equatable {
         case waiting, reading
+        /// Still reading, and it's taking a while.
+        case slow
         case guessed(String)
         /// Ready to choose, with the reason there's no guess.
         case none(String?)
+        case missed(Miss)
     }
 
     init(note: Note, season: Season?, place: Place?, places: [Place], kept: @escaping (Kept) -> Void, edit: @escaping () -> Void,
@@ -89,11 +93,6 @@ struct PlaceCard: View {
         .modifier(FieldSurface(isActive: true))
         .animation(.easeInOut(duration: 0.2), value: place)
         .task { await read() }
-        .task {
-            // Slow is the same as no guess.
-            try? await Task.sleep(for: .seconds(12))
-            if reading == .reading { reading = .none(nil) }
-        }
     }
 
     // MARK: The guess
@@ -107,11 +106,29 @@ struct PlaceCard: View {
                     ProgressView().controlSize(.small)
                     Text("Finding where this belongs. You can choose now, too.")
                 }
+            case .slow:
+                Text("Where should this go?")
+                Text("Apple Intelligence is taking longer than usual. You can choose now, or give it a moment.").font(.lfCaption)
             case .guessed(let words):
                 Label("Looks like \(words). Is that right?", systemImage: "sparkles")
             case .none(let reason):
                 Text("Where should this go?")
                 if let reason { Text(reason).font(.lfCaption) }
+            case .missed(let miss):
+                Text("Where should this go?")
+                Text(miss.message).font(.lfCaption)
+                HStack(spacing: 16) {
+                    Button("Try again") {
+                        showsDetail = false
+                        reading = .waiting
+                        Task { await read() }
+                    }
+                    Button(showsDetail ? "Hide details" : "Details") { showsDetail.toggle() }
+                }
+                .font(.lfCaption)
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.tealLabel)
+                if showsDetail { Text(miss.detail).font(.lfCaption).textSelection(.enabled) }
             }
         }
         .font(.lfCallout)
@@ -130,10 +147,17 @@ struct PlaceCard: View {
             return
         }
         reading = .reading
-        let guess = await Placer.guess(words, places: places, season: season)
-        guard reading == .reading else { return }
-        guard let guess else {
-            reading = .none("Apple Intelligence couldn't tell this time, so it's yours to choose.")
+        let clock = Task {
+            try? await Task.sleep(for: .seconds(12))
+            if !Task.isCancelled, reading == .reading { reading = .slow }
+        }
+        let answer = await Placer.guess(words, places: places, season: season)
+        clock.cancel()
+        let guess: Guess
+        switch answer {
+        case .success(let found): guess = found
+        case .failure(let miss):
+            reading = .missed(miss)
             return
         }
         let suggested = guess.activityID.flatMap { id in Activity.offered.first { $0.id == id } }

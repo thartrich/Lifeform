@@ -13,16 +13,35 @@ struct Guess: Equatable {
         let name: String
     }
 
-    /// Reads the model's three short lines. nil when they don't name a place
-    /// that's on offer, so the person chooses instead.
-    static func read(_ reply: String, places: [Place], areas: [Option], activities: [Option]) -> Guess? {
-        guard let named = value(of: "place", in: reply),
-              let place = places.first(where: { same($0.keyword, named) }) else { return nil }
-        let area = value(of: "area", in: reply).flatMap { find($0, in: areas) }
-        let activity = value(of: "activity", in: reply).flatMap { find($0, in: activities) }
-        return Guess(place: place,
-                     area: place == .note || place == .line ? area : nil,
-                     activityID: place == .activity ? activity : nil)
+    /// Reads the model's short lines. nil when they don't name a place that's
+    /// on offer.
+    static func read(_ reply: String, places: [Place], areas: [Option]) -> Guess? {
+        // Without a "place" line, only the first line counts: a longer answer
+        // may use the same words to say something else.
+        let first = reply.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let said = value(of: "place", in: reply) ?? (first.count <= 40 ? first : "")
+        guard let word = tokens(said).first(where: { word in places.contains { $0.keyword == word } }),
+              let place = places.first(where: { $0.keyword == word }) else { return nil }
+        let area = value(of: "area", in: reply).flatMap { pick($0, from: areas) }
+        return Guess(place: place, area: place == .note || place == .line ? area : nil)
+    }
+
+    /// The option an answer names: exactly, or as whole words in a few more.
+    static func pick(_ reply: String, from options: [Option]) -> String? {
+        if let exact = options.first(where: { same($0.name, reply) }) { return exact.id }
+        guard reply.count <= 80 else { return nil }
+        let said = " " + tokens(reply).joined(separator: " ") + " "
+        let named = options.filter { option in
+            let name = tokens(option.name).joined(separator: " ")
+            return !name.isEmpty && said.contains(" " + name + " ")
+        }
+        // The longest, so "Social work" isn't read as "Social".
+        return named.max { $0.name.count < $1.name.count }?.id
+    }
+
+    private static func tokens(_ text: String) -> [String] {
+        text.lowercased().replacingOccurrences(of: "’", with: "'")
+            .split { !($0.isLetter || $0.isNumber || $0 == "'") }.map(String.init)
     }
 
     private static func value(of key: String, in reply: String) -> String? {
@@ -34,10 +53,6 @@ struct Guess: Equatable {
         return nil
     }
 
-    private static func find(_ name: String, in options: [Option]) -> String? {
-        options.first { same($0.name, name) }?.id
-    }
-
     /// Ignores case and the marks a model likes to add around a word.
     private static func same(_ one: String, _ other: String) -> Bool {
         plain(one) == plain(other)
@@ -47,6 +62,49 @@ struct Guess: Equatable {
         text.lowercased()
             .replacingOccurrences(of: "’", with: "'")
             .trimmingCharacters(in: CharacterSet(charactersIn: " \t*_-•.\"“”`[]<>"))
+    }
+}
+
+/// Why there's no guess. Each is said differently, so a test shows which one
+/// it was.
+struct Miss: Error, Equatable {
+    enum Reason: String {
+        case declined, busy, notReady, language, tooLong, unreadable, failed
+    }
+
+    let reason: Reason
+    /// The system's own words, to look at when something needs fixing.
+    let detail: String
+
+    var message: String {
+        switch reason {
+        case .declined: "Apple Intelligence declined to read this one, so it's yours to choose."
+        case .busy: "Apple Intelligence is busy right now. Try again in a moment, or choose yourself."
+        case .notReady: "Apple Intelligence isn't loaded on this device yet. Try again later, or choose yourself."
+        case .language: "Apple Intelligence doesn't support this language, so it's yours to choose."
+        case .tooLong: "This is longer than Apple Intelligence can read at once, so it's yours to choose."
+        case .unreadable: "Apple Intelligence answered, but not with a place Lifeform knows. It's yours to choose."
+        case .failed: "Apple Intelligence ran into an error, so it's yours to choose."
+        }
+    }
+
+    /// Sorts an error by its name. The type changed between system versions
+    /// and the names didn't.
+    init(_ error: any Error) {
+        let name = String(describing: error)
+        let system = error as NSError
+        let kinds: [(String, Reason)] = [
+            ("guardrail", .declined), ("refusal", .declined), ("ratelimit", .busy), ("concurrent", .busy),
+            ("assets", .notReady), ("unsupportedlanguage", .language), ("contextwindow", .tooLong), ("contextsize", .tooLong),
+        ]
+        let plain = name.lowercased()
+        reason = kinds.first { plain.contains($0.0) }?.1 ?? .failed
+        detail = "\(type(of: error)) \(system.code): \(name.prefix(300))"
+    }
+
+    init(unreadable reply: String) {
+        reason = .unreadable
+        detail = "It answered: \(reply.prefix(300))"
     }
 }
 

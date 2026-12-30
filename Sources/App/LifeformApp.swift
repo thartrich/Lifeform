@@ -31,6 +31,7 @@ struct LifeformApp: App {
         // Before any screen reads a setting, so first-run defaults are right.
         Reminders.registerDefaults()
         Reminders.shared.container = container
+        LifePlaces.shared.begin(with: container.mainContext)
     }
 
     var body: some Scene {

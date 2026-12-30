@@ -184,7 +184,7 @@ enum Board: Hashable {
         }
     }
 
-    private static func at(_ item: PageItem, reach: Double) -> PageItem {
+    static func at(_ item: PageItem, reach: Double) -> PageItem {
         var moved = item
         let angle = atan2(item.y - 0.5, item.x - 0.5)
         moved.x = 0.5 + cos(angle) * reach / 2

@@ -460,9 +460,13 @@ struct ActivityView: View {
     private func open() {
         guard !isReady else { return }
         blankItems = activity.blankItems(areas: AreaStore.shared.all, name: AreaStore.shared.name(of:))
+        if activity.id == Activity.whereIStand.id { blankItems = LifePlaces.shared.placing(blankItems) }
         blankAnswers = activity.blankAnswers(commitment: season?.commitment ?? "")
         if let page {
             items = page.items
+            // One still being worked on picks up where the wheel is now. A
+            // kept page stays as it was that day.
+            if activity.id == Activity.whereIStand.id, page.keptAt == nil { items = LifePlaces.shared.placing(items) }
             answers = page.answers
             smallTry = page.smallTry
             if isWritten { stage = openingQuestion(of: page) }
@@ -491,6 +495,7 @@ struct ActivityView: View {
     /// there's something on the page.
     private func write() {
         guard isReady, !isHolding else { return }
+        if movesWheel { LifePlaces.shared.follow(items, from: page?.items ?? blankItems) }
         if page == nil {
             guard items != blankItems || answers != blankAnswers || !smallTry.trimmed.isEmpty else { return }
             let new = WorkbookPage(activity: activity)
@@ -502,6 +507,13 @@ struct ActivityView: View {
         page.answers = answers
         page.smallTry = smallTry
         page.updatedAt = Date()
+    }
+
+    /// Only today's picture does. An older one is a record of its day.
+    private var movesWheel: Bool {
+        guard activity.id == Activity.whereIStand.id, !isWritten else { return false }
+        guard let page, page.keptAt != nil else { return true }
+        return !pages.contains { $0.activityRaw == activity.id && $0.startedAt > page.startedAt }
     }
 
     private func keepLine() {

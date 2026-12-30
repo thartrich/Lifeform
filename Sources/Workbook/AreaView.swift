@@ -34,11 +34,13 @@ struct AreaView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
+                Text(name).font(.lfDisplay).foregroundStyle(Theme.area(area).label)
+                VStack(spacing: 24) {
+                    LifeWheel(lit: area).frame(maxWidth: 300)
+                    ClosenessSlider(area: area)
+                }
+                .frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 14) {
-                        AreaDot(area: area, size: 18)
-                        Text(name).font(.lfDisplay)
-                    }
                     if beganOpen {
                         Text("What do you want this part of your life to be?")
                             .font(.lfTitle3)

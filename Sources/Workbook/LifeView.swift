@@ -40,7 +40,7 @@ struct LifeSection: View {
         NavigationStack(path: $state.lifePath) {
             root.navigationDestination(for: LifeStop.self) { stop in
                 switch stop {
-                case .area(let area): AreaView(area: area)
+                case .area(let area): AreaView(area: area).id(area)
                 case .log(let item): LogItemView(item: item)
                 case .page(let page): WorkbookPageView(page: page)
                 }
@@ -68,6 +68,7 @@ struct LifeView: View {
     static let summary = "A line for each part of your life, in your own words."
 
     @State private var areas = AreaStore.shared
+    @State private var places = LifePlaces.shared
     @State private var adding = false
     @State private var newName = ""
 
@@ -78,6 +79,16 @@ struct LifeView: View {
                     Text(Self.title).font(.lfDisplay)
                     Text(Self.summary).font(.lfCallout).foregroundStyle(.secondary)
                 }
+                VStack(spacing: 14) {
+                    LifeWheel().frame(maxWidth: 420)
+                    Text(areas.all.contains { places.closeness(of: $0) != nil }
+                         ? "The fuller a petal, the closer you feel to the life you want there."
+                         : "Open a petal to set how close it feels to the life you want.")
+                        .font(.lfCallout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
                 VStack(spacing: 0) {
                     ForEach(areas.all, id: \.self) { area in
                         Rectangle().fill(Theme.line).frame(height: 1)
@@ -117,16 +128,27 @@ struct LifeView: View {
 struct LifeRow: View {
     let area: String
 
+    private var name: some View {
+        HStack(spacing: 10) {
+            Image(systemName: AreaStore.shared.symbols[area] ?? SymbolMatcher.fallback)
+                .symbolVariant(.fill)
+                .foregroundStyle(Theme.area(area).label)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            Text(AreaStore.shared.name(of: area)).font(.lfBodyMedium)
+        }
+    }
+
     private var line: String { LifeLines.shared.line(for: area).trimmed }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             #if os(macOS)
-            AreaName(area: area).frame(width: 140, alignment: .leading)
+            name.frame(width: 150, alignment: .leading)
             words
             #else
             VStack(alignment: .leading, spacing: 8) {
-                AreaName(area: area)
+                name
                 words
             }
             #endif
