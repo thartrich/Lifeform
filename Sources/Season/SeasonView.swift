@@ -189,7 +189,7 @@ struct SeasonView: View {
                 NavigationLink("Add principles") { PrincipleAddView() }
                     .buttonStyle(.outline)
             } else {
-                PrincipleRows()
+                PrincipleCards()
                 NavigationLink("Edit principles") { PrincipleListView() }
                     .buttonStyle(.outline)
             }
@@ -323,16 +323,24 @@ struct SeasonEditor: View {
 /// Keep the commitment, change its form.
 struct FormChangeView: View {
     let season: Season
+    let saved: () -> Void
 
     @Environment(\.modelContext) private var context
     @State private var form = ""
-    @State private var reason = ""
+    @State private var reason: String
+
+    init(season: Season, reason: String = "", saved: @escaping () -> Void = {}) {
+        self.season = season
+        self.saved = saved
+        _reason = State(initialValue: reason)
+    }
 
     var body: some View {
         EditorSheet(title: "Change its form", canSave: !form.trimmed.isEmpty) {
             season.changes.append(FormChange(date: Date(), from: season.commitment, to: form.trimmed, reason: reason.trimmed))
             season.commitment = form.trimmed
             try? context.save()
+            saved()
         } content: {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {

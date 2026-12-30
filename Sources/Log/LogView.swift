@@ -6,14 +6,16 @@ struct LogView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
     @Bindable private var state = AppState.shared
-    @State private var letGo: Entry?
+    @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
+    @State private var letGo: LogItem?
 
-    private var shown: [Entry] {
-        guard let area = state.logArea else { return entries }
-        return entries.filter { $0.areas.contains(area) }
+    private var items: [LogItem] { LogItem.all(entries, notes) }
+    private var shown: [LogItem] {
+        guard let area = state.logArea else { return items }
+        return items.filter { $0.areas.contains(area) }
     }
     /// The tabs arrive with the first area someone marks.
-    private var showsTabs: Bool { state.logArea != nil || entries.contains { !$0.areas.isEmpty } }
+    private var showsTabs: Bool { state.logArea != nil || items.contains { !$0.areas.isEmpty } }
 
     @ViewBuilder
     private var nothingTouched: some View {
@@ -27,7 +29,7 @@ struct LogView: View {
     var body: some View {
         NavigationStack {
             Group {
-                if entries.isEmpty { empty } else { list }
+                if items.isEmpty { empty } else { list }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Paper())
@@ -35,10 +37,10 @@ struct LogView: View {
             #if os(iOS)
             .toolbar { LookBackSwitch() }
             #endif
-            .navigationDestination(for: Entry.self) { EntryDetailView(entry: $0) }
+            .navigationDestination(for: LogItem.self) { LogItemView(item: $0) }
         }
-        .confirmationDialog("Delete this entry?", isPresented: isLettingGo, titleVisibility: .visible, presenting: letGo) { entry in
-            Button("Delete", role: .destructive) { delete(entry) }
+        .confirmationDialog("Delete this entry?", isPresented: isLettingGo, titleVisibility: .visible, presenting: letGo) { item in
+            Button("Delete", role: .destructive) { delete(item) }
         } message: { _ in
             Text("What you wrote that day will be gone.")
         }
@@ -50,7 +52,7 @@ struct LogView: View {
         ScrollView {
             ContentUnavailableView("Nothing here yet",
                                    systemImage: "sunrise",
-                                   description: Text("Your first practice will appear here."))
+                                   description: Text("Your first practice, or anything you say on Today, will appear here."))
                 .containerRelativeFrame([.horizontal, .vertical])
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -64,16 +66,16 @@ struct LogView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if showsTabs { AreaTabs(selection: $state.logArea).padding(.bottom, 20) }
                 nothingTouched
-                ForEach(shown) { entry in
-                    NavigationLink(value: entry) {
-                        EntryRow(entry: entry)
+                ForEach(shown) { item in
+                    NavigationLink(value: item) {
+                        LogRow(item: item)
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button("Delete…", systemImage: "trash", role: .destructive) { letGo = entry }
+                        Button("Delete…", systemImage: "trash", role: .destructive) { letGo = item }
                     }
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
@@ -97,12 +99,12 @@ struct LogView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            ForEach(shown) { entry in
-                NavigationLink(value: entry) { EntryRow(entry: entry) }
+            ForEach(shown) { item in
+                NavigationLink(value: item) { LogRow(item: item) }
                     .listRowBackground(Color.clear)
             }
             .onDelete { offsets in
-                for entry in offsets.map({ shown[$0] }) { delete(entry) }
+                for item in offsets.map({ shown[$0] }) { delete(item) }
             }
         }
         .listStyle(.plain)
@@ -115,11 +117,82 @@ struct LogView: View {
         Binding { letGo != nil } set: { if !$0 { letGo = nil } }
     }
 
-    private func delete(_ entry: Entry) {
+    private func delete(_ item: LogItem) {
         // My designed life may still have it open.
-        AppState.shared.lifePath.removeAll { $0 == .entry(entry) }
-        context.delete(entry)
+        AppState.shared.lifePath.removeAll { $0 == .log(item) }
+        switch item {
+        case .entry(let entry): context.delete(entry)
+        case .note(let note): context.delete(note)
+        }
         try? context.save()
+    }
+}
+
+struct LogRow: View {
+    let item: LogItem
+
+    var body: some View {
+        switch item {
+        case .entry(let entry): EntryRow(entry: entry)
+        case .note(let note): NoteRow(note: note)
+        }
+    }
+}
+
+struct LogItemView: View {
+    let item: LogItem
+
+    var body: some View {
+        switch item {
+        case .entry(let entry): EntryDetailView(entry: entry)
+        case .note(let note): NoteView(note: note)
+        }
+    }
+}
+
+struct NoteRow: View {
+    let note: Note
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(note.createdAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + ", note")
+                    .eyebrow()
+                Spacer(minLength: 12)
+                AreaDots(areas: note.areas)
+            }
+            Text(note.text)
+                .font(.lfBodyMedium)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// A note, word for word, and the parts of life it's about.
+struct NoteView: View {
+    let note: Note
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                Text(note.createdAt.formatted(date: .complete, time: .shortened)).eyebrow()
+                Text(note.text).font(.lfTitle3).lineSpacing(4).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("What is it about?").font(.lfBodyMedium)
+                    AreaPicker(selection: Binding { note.areas } set: {
+                        note.areas = $0
+                        try? context.save()
+                    })
+                }
+            }
+            .column()
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .background(Paper())
+        .navigationTitle(note.createdAt.formatted(.dateTime.month(.abbreviated).day()))
     }
 }
 

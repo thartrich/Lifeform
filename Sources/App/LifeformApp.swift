@@ -20,7 +20,7 @@ struct LifeformApp: App {
             // Stored on this device. To sync iPhone and Mac later, add the iCloud
             // capability and switch this to `cloudKitDatabase: .automatic`.
             let config = ModelConfiguration(cloudKitDatabase: .none)
-            return try ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self,
+            return try ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self, Note.self,
                                       configurations: config)
         } catch {
             fatalError("Couldn't open the log: \(error)")

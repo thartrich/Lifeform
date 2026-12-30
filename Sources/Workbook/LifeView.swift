@@ -27,7 +27,7 @@ final class LifeLines {
 /// Where My designed life can lead: an area's page, then something on it.
 enum LifeStop: Hashable {
     case area(String)
-    case entry(Entry)
+    case log(LogItem)
     case page(WorkbookPage)
 }
 
@@ -41,7 +41,7 @@ struct LifeSection: View {
             root.navigationDestination(for: LifeStop.self) { stop in
                 switch stop {
                 case .area(let area): AreaView(area: area)
-                case .entry(let entry): EntryDetailView(entry: entry)
+                case .log(let item): LogItemView(item: item)
                 case .page(let page): WorkbookPageView(page: page)
                 }
             }

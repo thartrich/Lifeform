@@ -6,6 +6,7 @@ import SwiftUI
 struct InsightsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Entry.date) private var allEntries: [Entry]
+    @Query private var notes: [Note]
     @Query private var reflections: [PeriodReflection]
 
     @State private var period: Period = .week
@@ -21,7 +22,9 @@ struct InsightsView: View {
             .max { $0.createdAt < $1.createdAt }
     }
     private var attention: Attention {
-        Attention(marks: entries.map { ($0.date, $0.areas) }, interval: interval)
+        let kept = notes.filter { $0.keptAt != nil && interval.holds($0.createdAt) }
+        return Attention(marks: entries.map { ($0.date, $0.areas) } + kept.map { ($0.createdAt, $0.areas) },
+                         interval: interval)
     }
     private var isCurrentPeriod: Bool { interval.holds(Date()) }
 
@@ -39,8 +42,8 @@ struct InsightsView: View {
 
                     header
                     reflectionCard
+                    if !attention.isEmpty { AttentionView(attention: attention, period: period) }
                     if !entries.isEmpty {
-                        if !attention.isEmpty { AttentionView(attention: attention, period: period) }
                         if !PrincipleStore.shared.all.isEmpty { principleBalance }
                         intentions
                         energy

@@ -5,6 +5,10 @@ import SwiftUI
 struct ActivityStart: Identifiable {
     let activity: Activity
     var page: WorkbookPage?
+    /// Words brought from Today, already on the board.
+    var firstCard = ""
+    /// Called once those words are on a saved page.
+    var taken: () -> Void = {}
 
     var id: String { activity.id + (page.map { "\($0.startedAt.timeIntervalSince1970)" } ?? "") }
 }
@@ -14,6 +18,8 @@ struct ActivityStart: Identifiable {
 /// point and picked up another day.
 struct ActivityView: View {
     let activity: Activity
+    private let firstCard: String
+    private let taken: () -> Void
 
     private enum Stage: Hashable {
         case start
@@ -56,6 +62,8 @@ struct ActivityView: View {
 
     init(start: ActivityStart) {
         activity = start.activity
+        firstCard = start.firstCard
+        taken = start.taken
         isWritten = start.page.map { !$0.hasBoard } ?? false
         beginsNew = start.page == nil
         _page = State(initialValue: start.page)
@@ -461,6 +469,12 @@ struct ActivityView: View {
         }
         if let area = activity.area { lifeLine = LifeLines.shared.line(for: area) }
         isReady = true
+        if page == nil, !firstCard.trimmed.isEmpty {
+            add(firstCard.trimmed)
+            write()
+            try? context.save()
+            taken()
+        }
     }
 
     /// Back to where they left off.

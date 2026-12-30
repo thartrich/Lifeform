@@ -177,6 +177,8 @@ struct AreaPicker: View {
     @Binding var selection: [String]
     /// Shown before the rest, such as the season's own.
     var first: [String] = []
+    /// Choosing one lets go of the last.
+    var isSingle = false
 
     @State private var store = AreaStore.shared
     @State private var adding = false
@@ -193,7 +195,7 @@ struct AreaPicker: View {
             ForEach(offered, id: \.self) { area in
                 let isOn = selection.contains(area)
                 Button(store.name(of: area)) {
-                    if isOn { selection.removeAll { $0 == area } } else { selection.append(area) }
+                    if isOn { selection.removeAll { $0 == area } } else { choose(area) }
                 }
                 .buttonStyle(ChipStyle(isOn: isOn, color: Theme.area(area)))
                 .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -208,9 +210,13 @@ struct AreaPicker: View {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
             Button("Add") {
-                if let area = store.add(newName), !selection.contains(area) { selection.append(area) }
+                if let area = store.add(newName), !selection.contains(area) { choose(area) }
             }
         }
+    }
+
+    private func choose(_ area: String) {
+        if isSingle { selection = [area] } else { selection.append(area) }
     }
 }
 

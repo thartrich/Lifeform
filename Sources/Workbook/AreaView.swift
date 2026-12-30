@@ -7,6 +7,7 @@ struct AreaView: View {
     let area: String
 
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
+    @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
 
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
@@ -27,7 +28,7 @@ struct AreaView: View {
 
     private var name: String { areas.name(of: area) }
     private var season: Season? { seasons.first { $0.endedAt == nil } }
-    private var touched: [Entry] { entries.filter { $0.areas.contains(area) } }
+    private var touched: [LogItem] { LogItem.all(entries, notes).filter { $0.areas.contains(area) } }
     private var kept: [WorkbookPage] { pages.filter { $0.keptAt != nil && $0.activity.area == area } }
 
     var body: some View {
@@ -133,9 +134,9 @@ struct AreaView: View {
     private var lately: some View {
         section("Lately") {
             VStack(spacing: 0) {
-                ForEach(touched.prefix(3)) { entry in
-                    NavigationLink(value: LifeStop.entry(entry)) {
-                        EntryRow(entry: entry)
+                ForEach(touched.prefix(3)) { item in
+                    NavigationLink(value: LifeStop.log(item)) {
+                        LogRow(item: item)
                             .foregroundStyle(Theme.ink)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)

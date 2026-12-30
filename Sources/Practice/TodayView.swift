@@ -1,41 +1,73 @@
 import SwiftData
 import SwiftUI
 
-/// Home: begin the practice, or see the intention being lived and close it.
+extension SettingsKey {
+    /// What's typed on Today and not sent yet.
+    static let todayDraft = "todayDraft"
+}
+
+/// Home: one field for whatever is on someone's mind, and the practice right
+/// under it.
 struct TodayView: View {
+    @Environment(\.modelContext) private var context
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
-    @AppStorage(SettingsKey.principlesPerDay) private var principlesPerDay = 3
-    @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
-
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
+    @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
+    @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
     @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
     @AppStorage(SettingsKey.suggestionsQuietUntil) private var quietUntil = 0.0
+    @AppStorage(SettingsKey.todayDraft) private var text = ""
 
-    @State private var principleSheet: PrincipleSheet?
+    @State private var place: Place?
+    @State private var kept: Kept?
+    @State private var showsCare = false
+    @State private var dictation = Dictation()
     @State private var openedActivity: ActivityStart?
+    @State private var changing: FormStart?
+    @State private var height: CGFloat = 0
     #if os(iOS)
     @State private var showsSettings = false
     @State private var showsProfile = false
     #endif
 
+    private struct FormStart: Identifiable {
+        let id = UUID()
+        let season: Season
+        let note: Note
+        let reason: String
+    }
+
     private var season: Season? { seasons.first { $0.endedAt == nil } }
+    /// Words that were sent and haven't been given a place.
+    private var waiting: Note? { notes.first { $0.keptAt == nil } }
+    private var places: [Place] {
+        let canChange = !(season?.commitment.trimmed ?? "").isEmpty
+        return Place.allCases.filter { $0 != .form || canChange }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    hero
-                    if let season { seasonCard(season) }
-                    if let suggestion { suggestionCard(suggestion) }
-                    if PrincipleStore.shared.all.isEmpty { principlesInvitation } else { principlesList }
+                VStack(spacing: 22) {
+                    greeting
+                    if showsCare { CareCard { showsCare = false } }
+                    if let waiting { card(waiting) } else { field }
+                    practice
+                    if waiting == nil, let suggestion { moment(suggestion) }
                 }
-                .column()
+                .frame(maxWidth: 620)
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: height)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .scrollDismissesKeyboard(.interactively)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle("Today")
-            .sheet(item: $principleSheet) { PrincipleSheetView(sheet: $0) }
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             #if os(iOS)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -52,83 +84,152 @@ struct TodayView: View {
             }
             #endif
         }
+        .onAppear { if let waiting, Care.isNeeded(for: waiting.text) { showsCare = true } }
         .sheet(item: $openedActivity) { ActivityView(start: $0) }
+        .sheet(item: $changing) { start in
+            FormChangeView(season: start.season, reason: start.reason) {
+                context.delete(start.note)
+                try? context.save()
+                kept = Kept(message: "Your commitment has a new form.")
+                place = nil
+            }
+        }
         #if os(iOS)
         .background { Color.clear.sheet(isPresented: $showsSettings) { SettingsView() } }
         .background { Color.clear.sheet(isPresented: $showsProfile) { ProfileSheetView() } }
         #endif
     }
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                .eyebrow()
+    // MARK: Greeting
 
+    private var greeting: some View {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let time = hour < 12 ? "morning" : (hour < 17 ? "afternoon" : "evening")
+        let name = ProfileStore.shared.name
+        let words = Text(name.isEmpty ? "Good \(time)" : "Good \(time), \(name)")
+            .font(.lfDisplay)
+            .multilineTextAlignment(.center)
+        let mark = LifeformMark()
+            .fill(Theme.tealLabel)
+            .frame(width: 50, height: 37)
+            .accessibilityHidden(true)
+        #if os(macOS)
+        return HStack(spacing: 14) { mark; words }
+        #else
+        return VStack(spacing: 10) { mark; words }
+        #endif
+    }
+
+    // MARK: The field
+
+    private var field: some View {
+        VStack(spacing: 10) {
+            TodayField(text: $text, place: $place, places: places, dictation: dictation, send: send)
+            if let kept {
+                HStack(spacing: 8) {
+                    Text(kept.message).foregroundStyle(.secondary)
+                    if let undo = kept.undo {
+                        Button("Undo") {
+                            undo()
+                            self.kept = nil
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.tealLabel)
+                    }
+                }
+                .font(.lfCallout)
+            }
+        }
+        .onChange(of: text) { if !text.isEmpty { kept = nil } }
+    }
+
+    /// Saved first, before anything else happens to it.
+    private func send() {
+        let words = text.trimmed
+        guard !words.isEmpty else { return }
+        context.insert(Note(words))
+        try? context.save()
+        showsCare = Care.isNeeded(for: words)
+        kept = nil
+        text = ""
+    }
+
+    private func card(_ note: Note) -> some View {
+        PlaceCard(note: note, place: place, places: places) { result in
+            kept = result
+            place = nil
+        } edit: {
+            text = note.text
+            context.delete(note)
+            try? context.save()
+        } changeForm: {
+            if let season { changing = FormStart(season: season, note: note, reason: note.text) }
+        } start: { activity in
+            openedActivity = ActivityStart(activity: activity, firstCard: note.text) {
+                context.delete(note)
+                try? context.save()
+                kept = Kept(message: "On a page in your Workbook.")
+                place = nil
+            }
+        }
+        .id(note.persistentModelID)
+    }
+
+    // MARK: The practice
+
+    /// Begin, or what's set in motion, with the season beside it.
+    private var practice: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                practiceButton
+                Spacer(minLength: 0)
+                seasonLink
+            }
             if let entry = rhythm.current(in: entries) {
-                Text(entry.isClosed ? rhythm.closedTitle : "Set in motion.")
-                    .font(.lfDisplay)
                 if !entry.intention.isEmpty {
-                    Text("“\(entry.intention)”")
-                        .font(.lfTitle3)
-                        .lineSpacing(3)
+                    Quoted(words: entry.intention, note: entry.isClosed ? rhythm.closedTitle : "Set in motion")
                 }
-                HStack(spacing: 10) {
-                    if !entry.isClosed {
-                        Button(rhythm.closeTitle) { AppState.shared.sheet = .close }
-                            .buttonStyle(.ink)
-                    }
-                    Button("Practice again") { AppState.shared.sheet = .practice }
-                        .buttonStyle(.outline)
-                }
-            } else {
-                Text("Arrive whole.")
-                    .font(.lfDisplay)
-                Text("A few quiet minutes\(stepTitles) to set \(rhythm.span) in motion.")
-                    .font(.lfCallout)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(3)
-                if !nextIntention.isEmpty {
-                    Quoted(words: nextIntention, note: "Waiting from your workbook")
-                }
-                Button {
-                    AppState.shared.sheet = .practice
-                } label: {
-                    HStack(spacing: 10) {
-                        LifeformMark()
-                            .fill(.white)
-                            .frame(width: 32, height: 32)
-                            .accessibilityHidden(true)
-                        Text("Begin")
-                    }
-                }
-                .buttonStyle(.ink)
+                Button("Practice again") { AppState.shared.sheet = .practice }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.tealLabel)
+            } else if !nextIntention.isEmpty {
+                Quoted(words: nextIntention, note: "Waiting from your workbook")
             }
         }
-    }
-
-    /// " with Togetherhood and The Long View", or nothing before any are written.
-    private var stepTitles: String {
-        let titles = PrincipleStore.shared.steps(for: Date(), count: principlesPerDay).map(\.principle.title)
-        return titles.isEmpty ? "" : " with " + ListFormatter.localizedString(byJoining: titles)
-    }
-
-    private func seasonCard(_ season: Season) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("This season").eyebrow()
-            if !season.name.isEmpty {
-                Text(season.name).font(.lfTitle3)
-            }
-            if !season.commitment.isEmpty {
-                Text(season.commitment)
-                    .font(.lfBody)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(3)
-            }
-        }
-        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SoftFill())
+        .padding(.horizontal, 6)
     }
+
+    @ViewBuilder
+    private var practiceButton: some View {
+        if let entry = rhythm.current(in: entries) {
+            if entry.isClosed {
+                if entry.intention.isEmpty { Text(rhythm.closedTitle).font(.lfCallout).foregroundStyle(.secondary) }
+            } else {
+                Button(rhythm.closeTitle) { AppState.shared.sheet = .close }.buttonStyle(.ink)
+            }
+        } else {
+            Button("Begin") { AppState.shared.sheet = .practice }.buttonStyle(.ink)
+        }
+    }
+
+    private var seasonLink: some View {
+        Button { AppState.shared.section = .season } label: {
+            HStack(spacing: 10) {
+                Text(season.map { $0.commitment.isEmpty ? $0.title : $0.commitment } ?? "Name this season")
+                    .font(.lfCallout)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+                if let season { AreaDots(areas: season.areas) }
+            }
+            .foregroundStyle(season == nil ? Theme.tealLabel : Theme.ink)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Season")
+    }
+
+    // MARK: If you have a moment
 
     /// One activity that fits, unless they've asked for quiet.
     private var suggestion: Activity? {
@@ -136,102 +237,22 @@ struct TodayView: View {
         return ActivitySuggestion.pick(rhythm: rhythm, entries: entries, season: season, pages: pages)
     }
 
-    private func suggestionCard(_ activity: Activity) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            PrincipleIcon(symbol: activity.symbol)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("If you have a moment").eyebrow()
-                Text(activity.title).font(.lfTitle3)
-                Text(activity.summary)
-                    .font(.lfBody)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(3)
-                HStack(spacing: 16) {
-                    Button("Open") { openedActivity = ActivityStart(activity: activity) }
-                        .buttonStyle(OutlineButtonStyle(isSmall: true))
-                    Button("Not now") {
-                        withAnimation { quietUntil = ActivitySuggestion.quietUntil(rhythm: rhythm) }
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Theme.tealLabel)
-                }
-                .padding(.top, 6)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SoftFill())
-    }
-
-    /// In place of the list until there's a principle to show.
-    private var principlesInvitation: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Principles").eyebrow()
-            Text("What do you live by?").font(.lfTitle3)
-            Text("Pick a few words to start, or find your own.")
-                .font(.lfBody)
-                .foregroundStyle(.secondary)
-                .lineSpacing(3)
-            Button("Add principles") { principleSheet = .add }
-                .buttonStyle(.outline)
-                .padding(.top, 4)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SoftFill())
-    }
-
-    /// A card each, two across where there's room. Each opens into more.
-    private var principlesList: some View {
-        let icons = PrincipleStore.shared.icons
-        return VStack(alignment: .leading, spacing: 16) {
-            Text("Principles")
-                .eyebrow()
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)],
-                      alignment: .leading, spacing: 12) {
-                ForEach(PrincipleStore.shared.all) { principle in
-                    Button { principleSheet = .detail(principle) } label: {
-                        card(for: principle, icon: icons[principle.id] ?? SymbolMatcher.fallback)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button { principleSheet = .add } label: { addTile }
-                    .buttonStyle(.plain)
-            }
-        }
-    }
-
-    /// The last tile, outlined so the principles stay in front.
-    private var addTile: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            PrincipleIcon(symbol: "plus")
-            Text("Add a principle")
-                .font(.lfBodyMedium)
+    private func moment(_ activity: Activity) -> some View {
+        HStack(spacing: 6) {
+            Text("If you have a moment:").foregroundStyle(.secondary)
+            Button(activity.title) { openedActivity = ActivityStart(activity: activity) }
+                .buttonStyle(.borderless)
                 .foregroundStyle(Theme.tealLabel)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.line, lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 18))
-    }
-
-    private func card(for principle: Principle, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            PrincipleIcon(symbol: icon)
-                .padding(.bottom, 6)
-            Text("\(principle.number). \(principle.title)")
-                .font(.lfTitle3.weight(.bold))
-            if !principle.line.isEmpty {
-                Text(principle.line)
-                    .font(.lfBody)
-                    .lineSpacing(3)
+            Button("Not now", systemImage: "xmark") {
+                withAnimation { quietUntil = ActivitySuggestion.quietUntil(rhythm: rhythm) }
             }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .font(.lfCaption)
+            .foregroundStyle(.secondary)
+            .help("Not now")
         }
-        .multilineTextAlignment(.leading)
-        .foregroundStyle(Theme.ink)
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .modifier(SoftFill())
-        .contentShape(RoundedRectangle(cornerRadius: 18))
+        .font(.lfCallout)
+        .padding(.top, 14)
     }
 }
