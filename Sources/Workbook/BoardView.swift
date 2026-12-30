@@ -31,12 +31,13 @@ struct BoardView: View {
     // MARK: Placing
 
     private func canvas(showing shown: [PageItem]) -> some View {
-        GeometryReader { proxy in
+        let colors = CardColors(items)
+        return GeometryReader { proxy in
             ZStack {
                 BoardBackdrop(board: board, size: proxy.size)
                 PinLayout {
                     ForEach(shown) { item in
-                        BoardCard(item: item, board: board, size: proxy.size, isSelected: selected == item.id, isStill: isStill,
+                        BoardCard(item: item, board: board, size: proxy.size, color: colors.fill(of: item), area: colors.area(of: item), isSelected: selected == item.id, isStill: isStill,
                                   move: { replace($0) }, tap: { tap(item) }, hold: { isHolding = $0 })
                             .layoutValue(key: PinKey.self, value: CGPoint(x: item.x, y: item.y))
                             .zIndex(selected == item.id ? 1 : 0)
@@ -81,7 +82,7 @@ struct BoardView: View {
                     Text(setDown).eyebrow()
                     WrapLayout(spacing: 8) {
                         ForEach(down) { item in
-                            Button { withAnimation(.easeInOut(duration: 0.3)) { tap(item) } } label: { CardFace(text: item.text, look: .setDown) }
+                            Button { withAnimation(.easeInOut(duration: 0.3)) { tap(item) } } label: { CardFace(text: item.text, look: .setDown, area: AreaStore.shared.area(of: item)) }
                                 .buttonStyle(.plain)
                                 .disabled(isStill)
                                 .accessibilityHint(isStill ? "" : "Picks it back up")
@@ -102,12 +103,18 @@ struct CardFace: View {
     let text: String
     let look: Look
     var isSelected = false
+    var color = Theme.teal
+    /// Shown as a dot on a card that isn't filled.
+    var area: String?
 
     var body: some View {
-        Text(text)
-            .font(.lfCallout.weight(.medium))
-            .lineLimit(4)
-            .multilineTextAlignment(.center)
+        HStack(spacing: 8) {
+            if look != .filled, let area { AreaDot(area: area, size: 9) }
+            Text(text)
+                .font(.lfCallout.weight(.medium))
+                .lineLimit(4)
+                .multilineTextAlignment(.center)
+        }
             .foregroundStyle(foreground)
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -126,7 +133,7 @@ struct CardFace: View {
 
     private var fill: Color {
         switch look {
-        case .filled: Theme.teal
+        case .filled: color
         case .plain: Theme.paper
         case .setDown: .clear
         }
@@ -143,6 +150,8 @@ private struct BoardCard: View {
     let item: PageItem
     let board: Board
     let size: CGSize
+    let color: Color
+    let area: String?
     let isSelected: Bool
     let isStill: Bool
     let move: (PageItem) -> Void
@@ -186,7 +195,7 @@ private struct BoardCard: View {
         }
     }
 
-    private var face: some View { CardFace(text: item.text, look: look, isSelected: isSelected) }
+    private var face: some View { CardFace(text: item.text, look: look, isSelected: isSelected, color: color, area: area) }
 
     /// Teal once it's been placed. Outside the circle it stays plain.
     private var look: CardFace.Look {
@@ -376,10 +385,10 @@ private struct PilesBoard: View {
     @ViewBuilder
     private func card(_ item: PageItem) -> some View {
         if isStill {
-            CardFace(text: item.text, look: .plain)
+            CardFace(text: item.text, look: .plain, area: AreaStore.shared.area(of: item))
         } else {
             // A tap rather than a button, because a button on the Mac can't be dragged.
-            CardFace(text: item.text, look: .plain, isSelected: selected == item.id)
+            CardFace(text: item.text, look: .plain, isSelected: selected == item.id, area: AreaStore.shared.area(of: item))
                 .onTapGesture { select(item) }
                 .draggable(item.id)
                 .focusable()

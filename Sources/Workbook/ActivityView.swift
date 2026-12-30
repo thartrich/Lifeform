@@ -150,7 +150,7 @@ struct ActivityView: View {
             }
         case .line:
             VStack(alignment: .leading, spacing: 20) {
-                heading(areaName, "What do you want this part of your life to be?")
+                heading(areaName, "What do you want this part of your life to be?", area: activity.area)
                 Text("One line, in your own words. It goes on \(LifeView.title), and you can change it any time.")
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)
@@ -178,7 +178,7 @@ struct ActivityView: View {
             CardAdder(prompt: activity.cardPrompts[items.count % max(activity.cardPrompts.count, 1)], dictation: dictation) { add($0) }
             BoardView(board: activity.board, items: $items, selected: $selected, isHolding: $isHolding)
             if let index = items.firstIndex(where: { $0.id == selected }) {
-                CardEditor(item: $items[index], board: activity.board) {
+                CardEditor(item: $items[index], board: activity.board, color: CardColors(items).label(of: items[index])) {
                     items.removeAll { $0.id == selected }
                     selected = nil
                 }
@@ -259,9 +259,12 @@ struct ActivityView: View {
 
     // MARK: Pieces
 
-    private func heading(_ eyebrow: String, _ title: String) -> some View {
+    private func heading(_ eyebrow: String, _ title: String, area: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(eyebrow).eyebrow()
+            HStack(spacing: 10) {
+                if let area { AreaDot(area: area) }
+                Text(eyebrow).eyebrow()
+            }
             Text(title).font(.lfTitle).lineSpacing(4)
         }
     }
@@ -602,6 +605,7 @@ private struct CardAdder: View {
 private struct CardEditor: View {
     @Binding var item: PageItem
     let board: Board
+    let color: Color
     let remove: () -> Void
 
     var body: some View {
@@ -624,7 +628,7 @@ private struct CardEditor: View {
         }
         .buttonStyle(.borderless)
         .padding(14)
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.tealLabel, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(color, lineWidth: 1.5))
     }
 }
 
@@ -637,7 +641,7 @@ private struct PickRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Text(words).font(.lfBody).multilineTextAlignment(.leading)
+                AreaWords(words: words).font(.lfBody).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if isOn { Image(systemName: "checkmark").fontWeight(.medium).foregroundStyle(Theme.tealLabel) }
             }
@@ -710,7 +714,7 @@ struct PageContents: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(answer.label).eyebrow()
                     Text(answer.question).font(.lfBodyMedium)
-                    Text(answer.text).font(.lfBody).lineSpacing(4).textSelection(.enabled)
+                    AreaWords(words: answer.text).font(.lfBody).lineSpacing(4).textSelection(.enabled)
                 }
             }
         }
@@ -723,9 +727,12 @@ struct Quoted: View {
     let words: String
     let note: String
 
+    /// The area's own, when the words are one.
+    private var color: Color { AreaStore.shared.area(named: words).map { Theme.area($0).label } ?? Theme.tealLabel }
+
     var body: some View {
         HStack(spacing: 14) {
-            Rectangle().fill(Theme.tealLabel).frame(width: 2)
+            Rectangle().fill(color).frame(width: 2)
             VStack(alignment: .leading, spacing: 4) {
                 Text(note).font(.lfCaption).foregroundStyle(.secondary)
                 Text(words).font(.lfBody).lineSpacing(3)

@@ -72,12 +72,19 @@ enum Theme {
         }
     }
 
+    /// Colors for things that aren't an area, after the ones added areas took.
+    static func other(_ index: Int) -> AreaColor {
+        let added = AreaStore.shared.all.filter { !["Work", "Personal", "Social", "Impact", "Recreation"].contains($0) }
+        return addedAreaColors[(added.count + index) % addedAreaColors.count]
+    }
+
     private static let addedAreaColors: [AreaColor] = [
         areaColor((0.52, 0.32, 0.52), (0.76, 0.62, 0.76)),
         areaColor((0.17, 0.40, 0.60), (0.55, 0.70, 0.84)),
         areaColor((0.63, 0.26, 0.39), (0.86, 0.60, 0.69)),
         areaColor((0.39, 0.41, 0.15), (0.68, 0.70, 0.46)),
         areaColor((0.45, 0.36, 0.28), (0.74, 0.67, 0.60)),
+        areaColor((0.36, 0.36, 0.38), (0.72, 0.72, 0.74)),
     ]
 
     private static func areaColor(_ fill: (Double, Double, Double), _ dark: (CGFloat, CGFloat, CGFloat)) -> AreaColor {

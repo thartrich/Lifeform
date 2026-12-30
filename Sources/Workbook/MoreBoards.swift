@@ -34,7 +34,12 @@ struct SizesBoard: View {
             .labelsHidden()
             canvas
             if !isStill, let item = items.first(where: { $0.id == selected }) {
-                Stepper(item.text) { resize(item, 1.2) } onDecrement: { resize(item, 1 / 1.2) }
+                Stepper {
+                    HStack(spacing: 10) {
+                        Circle().fill(CardColors(items).label(of: item)).frame(width: 11, height: 11).accessibilityHidden(true)
+                        Text(item.text)
+                    }
+                } onIncrement: { resize(item, 1.2) } onDecrement: { resize(item, 1 / 1.2) }
                     .font(.lfBodyMedium)
                     .accessibilityHint("Gives it more or less room")
             }
@@ -72,7 +77,7 @@ struct SizesBoard: View {
                 .foregroundStyle(.white)
                 .padding(6)
                 .frame(width: width, height: width)
-                .background(Theme.teal, in: Circle())
+                .background(CardColors(items).fill(of: item), in: Circle())
                 .overlay(Circle().strokeBorder(!isStill && selected == item.id ? Theme.ink : Color.clear, lineWidth: 2))
                 .contentShape(Circle())
         }
@@ -209,7 +214,7 @@ struct VersusBoard: View {
             .foregroundStyle(.white)
             .padding(18)
             .frame(maxWidth: .infinity, minHeight: isStill ? 80 : 150, maxHeight: .infinity)
-            .background(Theme.teal, in: RoundedRectangle(cornerRadius: 18))
+            .background(CardColors(items).fill(of: item), in: RoundedRectangle(cornerRadius: 18))
             .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 
@@ -241,8 +246,7 @@ struct PaintingBoard: View {
 
     private static let rowHeight: CGFloat = 46
     private static let gap: CGFloat = 6
-    private static let colors: [Color] = ["Work", "Personal", "Social", "Impact", "Recreation"].map { Theme.area($0).fill }
-        + [Color(red: 0.52, green: 0.32, blue: 0.52)]
+    private var colors: CardColors { CardColors(items, colorsAll: true) }
 
     /// The card in hand: the tapped one, or the newest.
     private var brush: PageItem? { items.first { $0.id == selected } ?? items.last }
@@ -356,7 +360,6 @@ struct PaintingBoard: View {
     }
 
     private func color(of item: PageItem) -> Color {
-        let index = items.firstIndex { $0.id == item.id } ?? 0
-        return Self.colors[index % Self.colors.count]
+        colors.fill(of: item)
     }
 }
