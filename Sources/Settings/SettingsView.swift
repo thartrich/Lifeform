@@ -334,11 +334,13 @@ struct AppearancePicker: View {
             HStack {
                 Text("Style")
                 Spacer(minLength: 12)
-                Picker("Style", selection: $style) {
+                Picker("Style", selection: dissolvingStyle) {
                     ForEach(Style.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .buttonBorderShape(.capsule)
+                // The darker teal, so the white label reads in dark mode too.
+                .tint(Theme.teal)
                 .labelsHidden()
                 .fixedSize()
             }
@@ -346,11 +348,26 @@ struct AppearancePicker: View {
         .card()
     }
 
+    private var dissolvingStyle: Binding<Style> {
+        Binding { style } set: { new in
+            guard new != style else { return }
+            Dissolve.to { style = new }
+        }
+    }
+
+    private func choose(_ option: Appearance) {
+        guard option != selection else { return }
+        Dissolve.to {
+            selection = option
+            option.apply()
+        }
+    }
+
     private var pages: some View {
         HStack {
             ForEach(Appearance.allCases) { option in
                 let isOn = selection == option
-                Button { selection = option } label: {
+                Button { choose(option) } label: {
                     VStack(spacing: 10) {
                         page(option)
                             .padding(4)

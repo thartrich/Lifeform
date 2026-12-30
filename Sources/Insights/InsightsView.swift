@@ -31,6 +31,7 @@ struct InsightsView: View {
                     }
                     .pickerStyle(.segmented)
                     .buttonBorderShape(.capsule)
+                    .tint(Theme.teal)
                     .controlSize(.large)
 
                     header
