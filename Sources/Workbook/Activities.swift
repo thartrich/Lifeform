@@ -5,11 +5,16 @@ import Foundation
 /// To add one, describe it here and put it in `offered`. To drop one, move it
 /// from `offered` to `retired`: it leaves the workbook, and pages already made
 /// with it still open as they were.
+///
+/// Every heading in the workbook holds at least two, and an even number so no
+/// row is left half empty. `need`, `home` and `alsoFor` decide the headings.
 extension Activity {
     static let offered: [Activity] = [
         whereIStand, gaveDrained, whatMovesMe,
         workAnyway, whatRefillsMe, theLastTime, whoItReaches, usedToLove,
         mineToMove, aClearing,
+        ifOneGrows, partsOfMyJob, promisesToMyself, myPeople, bothersMeEnough, weekendByHand,
+        whatItTaughtMe, aSmallTry,
     ]
 
     static let retired: [Activity] = []
@@ -88,7 +93,7 @@ extension Activity {
         whatYouDo: "Put each worry inside or outside the circle of what you can change.",
         whatYouLeaveWith: "One thing to act on, and a few to leave alone.",
         symbol: "hand.raised",
-        need: .hard, home: .any, alsoFor: ["Personal", "Impact"],
+        need: .hard, home: .any, alsoFor: ["Personal", "Social", "Impact"],
         board: .circle(inside: "In my hands", outside: "Not in my hands"),
         boardQuestion: "Which of these can you change?",
         cardPrompts: ["Something on your mind", "What else is going round?"],
@@ -191,4 +196,136 @@ extension Activity {
         steps: [ActivityStep(id: "again", label: "One to try again", choosing: "Which would you try again?",
                              from: .place("Bring it back"), writing: "What did you love about it?")],
         smallTryQuestion: "What's the smallest way back into it?")
+
+    // MARK: More for your whole life
+
+    static let ifOneGrows = Activity(
+        id: "ifOneGrows",
+        title: "If one grows",
+        summary: "Make one part of life bigger and see what gives.",
+        goodFor: "Before you say yes to more.",
+        whatYouDo: "Draw your life as it is. Then grow an area and watch the others shrink to make room.",
+        whatYouLeaveWith: "A size for each area you can live with this season.",
+        symbol: "circle.hexagongrid",
+        need: .choose, home: .wholeLife,
+        board: .sizes(now: "As it is", wanted: "As I'd like it"),
+        boardQuestion: "How much room does each part take?",
+        cardPrompts: ["Another part of your life"],
+        starter: .areas,
+        steps: [ActivityStep(id: "giving up", label: "What gives", writing: "What would you really be giving up?")],
+        smallTryQuestion: "What's one small way to make that room?")
+
+    // MARK: More for any part of life
+
+    static let whatItTaughtMe = Activity(
+        id: "whatItTaughtMe",
+        title: "What it taught me",
+        summary: "Keep the lesson. Leave the rest.",
+        goodFor: "After something went wrong.",
+        whatYouDo: "Break what happened into pieces. Sort them: keep, repair or leave behind.",
+        whatYouLeaveWith: "One lesson in a sentence.",
+        symbol: "lightbulb",
+        need: .hard, home: .any, alsoFor: ["Social"],
+        board: .piles(["Keep", "Repair", "Leave behind"]),
+        boardQuestion: "What happened, piece by piece?",
+        cardPrompts: ["One piece of what happened", "Something you said or did", "Something you learned"],
+        steps: [ActivityStep(id: "lesson", label: "The lesson", choosing: "Which piece do you want to keep?",
+                             from: .place("Keep"), writing: "What did it teach you, in one sentence?")],
+        smallTryQuestion: "What's one thing you could repair, or do differently next time?")
+
+    static let aSmallTry = Activity(
+        id: "aSmallTry",
+        title: "A small try",
+        summary: "Shrink an idea until you could do it this week.",
+        goodFor: "An idea about your life you haven't tested.",
+        whatYouDo: "Make the idea smaller, step by step, until it needs no permission and no money.",
+        whatYouLeaveWith: "One conversation or one afternoon to try.",
+        symbol: "arrow.down.right.and.arrow.up.left",
+        need: .makeReal, home: .any, alsoFor: ["Work", "Impact"],
+        board: .shrinking,
+        boardQuestion: "How small could it be and still be real?",
+        cardPrompts: ["The idea, as big as it is", "The same idea, a size smaller", "Smaller. No permission needed",
+                      "Smaller. No money needed", "Small enough for one afternoon"],
+        steps: [ActivityStep(id: "find out", label: "What it's for", writing: "What would you find out by trying it?")],
+        smallTryQuestion: "When will you do it, and with whom?")
+
+    // MARK: More for one part of life
+
+    static let partsOfMyJob = Activity(
+        id: "partsOfMyJob",
+        title: "The parts of my job",
+        summary: "Draw each part the size it is, then the size you want.",
+        goodFor: "A job that's changed around you.",
+        whatYouDo: "Make each part of your work as big as the space it takes. Then resize it.",
+        whatYouLeaveWith: "One part to grow, and one to hand off or shrink.",
+        symbol: "chart.pie",
+        need: .seeWhere, home: .area("Work"),
+        board: .sizes(now: "As it is", wanted: "As I'd like it"),
+        boardQuestion: "How much room does each part take?",
+        cardPrompts: ["A part of your work", "Something that takes a lot of time", "Something you wish took more"],
+        steps: [ActivityStep(id: "grow", label: "The part to grow", choosing: "Which part would you most like to grow?",
+                             writing: "What would have to shrink, or go to someone else?")],
+        smallTryQuestion: "What's one thing you could hand off or cut short this week?")
+
+    static let promisesToMyself = Activity(
+        id: "promisesToMyself",
+        title: "Promises to myself",
+        summary: "Keep it, reword it or release it.",
+        goodFor: "Old plans that still make you feel guilty.",
+        whatYouDo: "Write the promises you've made to yourself. Sort each one.",
+        whatYouLeaveWith: "One promise in words you can keep.",
+        symbol: "envelope.open",
+        need: .hard, home: .area("Personal"),
+        board: .piles(["Keep it", "Reword it", "Release it"]),
+        boardQuestion: "Which promises are you still carrying?",
+        cardPrompts: ["Something you promised yourself", "One from years ago", "One that makes you feel guilty"],
+        steps: [ActivityStep(id: "promise", label: "One promise", choosing: "Which would you like to say differently?",
+                             from: .place("Reword it"), writing: "How would you say it now, so you can keep it?")],
+        smallTryQuestion: "What's one small way to keep it this week?")
+
+    static let myPeople = Activity(
+        id: "myPeople",
+        title: "My people",
+        summary: "Who's close, and who do you wish were closer?",
+        goodFor: "Friendships and family that drift without a decision.",
+        whatYouDo: "Put people nearer or further from you, as it is now. Move one to where you'd like them.",
+        whatYouLeaveWith: "One person to reach out to.",
+        symbol: "person.2",
+        need: .seeWhere, home: .area("Social"),
+        board: .rings(center: "Me", names: []),
+        boardQuestion: "How close is each person right now?",
+        cardPrompts: ["Someone's name", "Someone you see every week", "Someone you miss"],
+        steps: [ActivityStep(id: "closer", label: "Closer", choosing: "Who do you wish were closer?",
+                             writing: "What would closer look like?")],
+        smallTryQuestion: "How could you reach out this week?")
+
+    static let bothersMeEnough = Activity(
+        id: "bothersMeEnough",
+        title: "What bothers me enough",
+        summary: "Two problems at a time, until one is yours.",
+        goodFor: "Caring about too much to begin.",
+        whatYouDo: "Write the problems you care about. Hold up two, keep the one you'd work on, and go again.",
+        whatYouLeaveWith: "One problem to learn about this season.",
+        symbol: "scalemass",
+        need: .choose, home: .area("Impact"),
+        board: .versus,
+        boardQuestion: "Which one would you work on?",
+        cardPrompts: ["A problem you care about", "Something that isn't right near you", "One you keep coming back to"],
+        steps: [ActivityStep(id: "why this", label: "Why this one", writing: "What is it about this one?")],
+        smallTryQuestion: "Who or what could teach you more about it?")
+
+    static let weekendByHand = Activity(
+        id: "weekendByHand",
+        title: "A weekend by hand",
+        summary: "Paint two days with nothing useful in them.",
+        goodFor: "Weekends that turn into errands.",
+        whatYouDo: "Paint a weekend you'd enjoy. Then mark one piece you could have this Saturday.",
+        whatYouLeaveWith: "One piece of it to look forward to.",
+        symbol: "paintbrush",
+        need: .makeReal, home: .area("Recreation"),
+        board: .painting(columns: ["Saturday", "Sunday"], rows: ["Early", "Morning", "Midday", "Afternoon", "Evening", "Night"]),
+        boardQuestion: "What would a weekend you'd enjoy look like?",
+        cardPrompts: ["Something you'd enjoy", "Something slow", "Someone to spend it with"],
+        steps: [ActivityStep(id: "piece", label: "This Saturday", choosing: "Which piece could you have this Saturday?")],
+        smallTryQuestion: "What would make sure it happens?")
 }

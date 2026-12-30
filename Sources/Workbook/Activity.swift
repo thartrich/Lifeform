@@ -86,6 +86,9 @@ struct Activity: Identifiable, Hashable {
     /// The cards a new page begins with.
     func blankItems(areas: [String]) -> [PageItem] {
         guard starter == .areas else { return [] }
+        if case .sizes = board {
+            return areas.map { PageItem(id: "area " + $0, text: $0, x: 1, y: 1) }
+        }
         return areas.enumerated().map { index, area in
             let angle = Double(index) / Double(max(areas.count, 1)) * 2 * Double.pi - Double.pi / 2
             return PageItem(id: "area " + area, text: area, x: 0.5 + 0.31 * cos(angle), y: 0.5 + 0.31 * sin(angle))

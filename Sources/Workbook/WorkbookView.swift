@@ -21,7 +21,7 @@ struct WorkbookView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Here and there.").font(.lfDisplay)
+                        Text("What's calling you today?").font(.lfDisplay)
                         Text("Open one when it fits. Stop when you like, and pick it up another day.")
                             .font(.lfCallout)
                             .foregroundStyle(.secondary)
@@ -75,14 +75,20 @@ struct WorkbookView: View {
             HStack(spacing: 8) {
                 tab("All", isOn: area == nil) { area = nil }
                 ForEach(areas.all, id: \.self) { name in
-                    tab(name, isOn: area == name) { area = name }
+                    tab(name, isOn: area == name, color: Theme.area(name)) { area = name }
                 }
-                Button("Add an area", systemImage: "plus") {
+                Button {
                     newArea = ""
                     isAdding = true
+                } label: {
+                    // The empty words keep it as tall as the others.
+                    ZStack {
+                        Text(" ")
+                        Image(systemName: "plus")
+                    }
                 }
-                .labelStyle(.iconOnly)
                 .buttonStyle(ChipStyle(isOn: false))
+                .accessibilityLabel("Add an area")
             }
             .padding(.vertical, 1)
         }
@@ -90,9 +96,10 @@ struct WorkbookView: View {
         .scrollClipDisabled()
     }
 
-    private func tab(_ name: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+    /// All is teal. Each area takes the color of its dot on My designed life.
+    private func tab(_ name: String, isOn: Bool, color: AreaColor = .teal, action: @escaping () -> Void) -> some View {
         Button(name, action: action)
-            .buttonStyle(ChipStyle(isOn: isOn))
+            .buttonStyle(ChipStyle(isOn: isOn, color: color))
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -125,7 +132,7 @@ struct WorkbookView: View {
         if let area {
             let line = LifeLines.shared.line(for: area).trimmed
             NavigationLink { LifeView() } label: {
-                LifeCard(title: line.isEmpty ? "Open for now" : line, detail: LifeView.title, color: Theme.area(area))
+                LifeCard(title: line.isEmpty ? "Open for now" : line, detail: LifeView.title, color: Theme.area(area).label)
             }
             .buttonStyle(.plain)
         } else {

@@ -18,7 +18,13 @@ struct BoardView: View {
         switch board {
         case .piles(let names): PilesBoard(names: names, items: $items, selected: $selected, isStill: isStill)
         case .clearing(let setDown): clearing(setDown)
-        default: canvas(showing: items)
+        case .sizes(let now, let wanted):
+            SizesBoard(now: now, wanted: wanted, items: $items, selected: $selected, isStill: isStill)
+        case .shrinking: ShrinkingBoard(items: $items, isStill: isStill)
+        case .versus: VersusBoard(items: $items, isStill: isStill)
+        case .painting(let columns, let rows):
+            PaintingBoard(columns: columns, rows: rows, items: $items, selected: $selected, isHolding: $isHolding, isStill: isStill)
+        case .rings, .circle, .line: canvas(showing: items)
         }
     }
 
@@ -189,7 +195,7 @@ private struct BoardCard: View {
         case .line: .plain
         case .circle(let inside, _): board.place(of: item) == inside ? .filled : .plain
         case .rings(_, let names): names.isEmpty || item.isPlaced ? .filled : .plain
-        case .piles: .plain
+        case .piles, .sizes, .shrinking, .versus, .painting: .plain
         }
     }
 
@@ -272,7 +278,7 @@ private struct BoardBackdrop: View {
                 .padding(.horizontal, 14)
                 .frame(width: size.width)
                 .offset(y: size.height * 0.46)
-            case .piles, .clearing:
+            case .piles, .clearing, .sizes, .shrinking, .versus, .painting:
                 EmptyView()
             }
         }

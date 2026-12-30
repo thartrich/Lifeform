@@ -29,6 +29,16 @@ final class AreaStore {
     }
 }
 
+/// The color of a life area.
+struct AreaColor {
+    /// Behind white words. The same in light and dark.
+    let fill: Color
+    /// Words, outlines and dots, lighter in dark mode so they stay readable.
+    let label: Color
+
+    static let teal = AreaColor(fill: Theme.teal, label: Theme.tealLabel)
+}
+
 /// Tap the areas a day, week or month touched.
 struct AreaPicker: View {
     @Binding var selection: [String]
@@ -68,15 +78,16 @@ struct AreaPicker: View {
 
 struct ChipStyle: ButtonStyle {
     let isOn: Bool
+    var color: AreaColor = .teal
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lfCallout.weight(.medium))
-            .foregroundStyle(isOn ? Color.white : Theme.tealLabel)
+            .foregroundStyle(isOn ? Color.white : color.label)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(isOn ? Theme.teal : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(isOn ? Theme.teal : Theme.tealLabel, lineWidth: 1))
+            .background(isOn ? color.fill : Color.clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(isOn ? color.fill : color.label, lineWidth: 1))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.6 : 1)
     }

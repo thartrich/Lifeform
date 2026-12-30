@@ -46,6 +46,34 @@ enum Theme {
         #endif
     }
 
+    /// Each of the first five areas has its own color. Areas people add take
+    /// the next one from a second set, and keep it.
+    static func area(_ name: String) -> AreaColor {
+        switch name {
+        case "Work": return .teal
+        case "Personal": return areaColor((0.53, 0.35, 0.08), (0.80, 0.64, 0.38))
+        case "Social": return areaColor((0.63, 0.28, 0.22), (0.86, 0.60, 0.54))
+        case "Impact": return areaColor((0.32, 0.37, 0.61), (0.63, 0.67, 0.86))
+        case "Recreation": return areaColor((0.26, 0.43, 0.25), (0.56, 0.72, 0.55))
+        default:
+            let added = AreaStore.shared.all.filter { !["Work", "Personal", "Social", "Impact", "Recreation"].contains($0) }
+            return addedAreaColors[(added.firstIndex(of: name) ?? 0) % addedAreaColors.count]
+        }
+    }
+
+    private static let addedAreaColors: [AreaColor] = [
+        areaColor((0.52, 0.32, 0.52), (0.76, 0.62, 0.76)),
+        areaColor((0.17, 0.40, 0.60), (0.55, 0.70, 0.84)),
+        areaColor((0.63, 0.26, 0.39), (0.86, 0.60, 0.69)),
+        areaColor((0.39, 0.41, 0.15), (0.68, 0.70, 0.46)),
+        areaColor((0.45, 0.36, 0.28), (0.74, 0.67, 0.60)),
+    ]
+
+    private static func areaColor(_ fill: (Double, Double, Double), _ dark: (CGFloat, CGFloat, CGFloat)) -> AreaColor {
+        AreaColor(fill: Color(red: fill.0, green: fill.1, blue: fill.2),
+                  label: adaptive(light: (CGFloat(fill.0), CGFloat(fill.1), CGFloat(fill.2)), dark: dark))
+    }
+
     private static func adaptive(light: CGFloat, dark: CGFloat) -> Color {
         adaptive(light: (light, light, light), dark: (dark, dark, dark))
     }

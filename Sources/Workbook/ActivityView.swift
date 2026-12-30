@@ -131,7 +131,11 @@ struct ActivityView: View {
         case .smallTry:
             VStack(alignment: .leading, spacing: 20) {
                 heading("One small thing", activity.smallTryQuestion)
-                if let chosen { said(chosen.text, note: "You chose") }
+                if let chosen {
+                    said(chosen.text, note: "You chose")
+                } else if !isWritten, let reading = activity.board.reading(items) {
+                    said(reading.words, note: reading.note)
+                }
                 AnswerField(text: $smallTry, dictation: dictation)
             }
         case .line:
@@ -177,12 +181,12 @@ struct ActivityView: View {
         }
     }
 
-    /// On the clearing a tap sets a card down, so cards are changed from here.
+    /// On some boards a tap already does something, so cards are changed from here.
     private var hint: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(activity.board.hint).font(.lfCaption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            if case .clearing = activity.board {
+            if activity.board.tapActs {
                 Menu("Change a card") {
                     ForEach(items) { item in
                         Button(item.text) { selected = item.id }
@@ -198,6 +202,7 @@ struct ActivityView: View {
     private func step(_ step: ActivityStep) -> some View {
         VStack(alignment: .leading, spacing: 20) {
             heading(step.label, step.choosing ?? step.writing ?? "")
+            if step.choosing == nil, let reading = activity.board.reading(items) { said(reading.words, note: reading.note) }
             if step.choosing != nil {
                 let choices = activity.choices(for: step, items: items)
                 if choices.isEmpty {
@@ -347,7 +352,12 @@ struct ActivityView: View {
     private func isOnBoard(_ words: String) -> Bool { items.contains { $0.text == words } }
 
     private func add(_ words: String) {
-        items.append(activity.board.newItem(words, count: items.count))
+        let item = activity.board.newItem(words, count: items.count)
+        if case .sizes = activity.board {
+            items.append(Board.makeRoom(for: item, in: items))
+        } else {
+            items.append(item)
+        }
     }
 
     // MARK: Bars
@@ -585,13 +595,15 @@ private struct CardEditor: View {
                 .labelsHidden()
                 .font(.lfBody)
                 .lineLimit(1...4)
-            Menu("Move") {
-                ForEach(board.moves(for: item)) { choice in
-                    Button(choice.title) { withAnimation { item = choice.item } }
+            if !board.moves(for: item).isEmpty {
+                Menu("Move") {
+                    ForEach(board.moves(for: item)) { choice in
+                        Button(choice.title) { withAnimation { item = choice.item } }
+                    }
                 }
+                .menuStyle(.button)
+                .fixedSize()
             }
-            .menuStyle(.button)
-            .fixedSize()
             Button("Remove", systemImage: "trash", action: remove).labelStyle(.iconOnly)
         }
         .buttonStyle(.borderless)

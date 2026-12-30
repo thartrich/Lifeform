@@ -86,7 +86,7 @@ struct LifeRow: View {
 
     private var name: some View {
         HStack(spacing: 10) {
-            Circle().fill(Theme.area(area)).frame(width: 11, height: 11).accessibilityHidden(true)
+            Circle().fill(Theme.area(area).label).frame(width: 11, height: 11).accessibilityHidden(true)
             Text(area).font(.lfBodyMedium)
         }
     }
@@ -107,21 +107,6 @@ struct LifeRow: View {
             Button(activity.title) { open(activity) }
                 .buttonStyle(OutlineButtonStyle(isSmall: true))
                 .fixedSize()
-        }
-    }
-}
-
-extension Theme {
-    /// A small dot of color for each of the first five areas. Areas people add
-    /// are gray.
-    static func area(_ name: String) -> Color {
-        switch name {
-        case "Work": Color(red: 0.20, green: 0.38, blue: 0.44)
-        case "Personal": Color(red: 0.66, green: 0.44, blue: 0.10)
-        case "Social": Color(red: 0.70, green: 0.31, blue: 0.24)
-        case "Impact": Color(red: 0.35, green: 0.41, blue: 0.68)
-        case "Recreation": Color(red: 0.30, green: 0.49, blue: 0.29)
-        default: Color.gray
         }
     }
 }

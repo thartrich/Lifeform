@@ -13,6 +13,15 @@ enum Board: Hashable {
     case piles([String])
     /// Set down until there's room.
     case clearing(setDown: String)
+    /// Bigger or smaller, as it is and then as it could be. When one grows,
+    /// the others make room.
+    case sizes(now: String, wanted: String)
+    /// One idea, made smaller a card at a time.
+    case shrinking
+    /// Two held up at a time, until one is left.
+    case versus
+    /// Parts of a day, painted with cards.
+    case painting(columns: [String], rows: [String])
 
     /// How it's worked, in a few words.
     var move: String {
@@ -21,6 +30,10 @@ enum Board: Hashable {
         case .line: "Lay it along a line"
         case .piles: "Sort the cards"
         case .clearing: "Set things down"
+        case .sizes: "Change its size"
+        case .shrinking: "Make it smaller"
+        case .versus: "Hold two up"
+        case .painting: "Paint your time"
         }
     }
 
@@ -31,6 +44,10 @@ enum Board: Hashable {
         case .line: "Drag a card toward either end. Tap one to change it."
         case .piles: "Drag a card to a pile, or tap it and then tap a pile."
         case .clearing: "Tap what isn't for this season. Tap it again to pick it back up."
+        case .sizes: "Tap one to give it more room. The others make space."
+        case .shrinking: "Slide to the one you could do this week."
+        case .versus: "Tap the one to keep. The other waits below."
+        case .painting: "Tap a card, then tap or drag across the hours."
         }
     }
 
@@ -42,6 +59,16 @@ enum Board: Hashable {
         case .line(let from, let to): [from, to]
         case .piles(let names): names
         case .clearing(let setDown): [setDown]
+        case .sizes, .shrinking, .versus, .painting: []
+        }
+    }
+
+    /// True when a tap on the board does something other than choose a card to
+    /// change, so cards are changed from a menu.
+    var tapActs: Bool {
+        switch self {
+        case .clearing, .shrinking, .versus: true
+        default: false
         }
     }
 
@@ -73,6 +100,8 @@ enum Board: Hashable {
             return item.x > 0.6 ? to : nil
         case .piles, .clearing:
             return item.pile.isEmpty ? nil : item.pile
+        case .sizes, .shrinking, .versus, .painting:
+            return nil
         }
     }
 
@@ -98,6 +127,8 @@ enum Board: Hashable {
             return item.pile.isEmpty
                 ? [BoardMove(title: "Set it down", item: Board.into(setDown, item))]
                 : [BoardMove(title: "Pick it back up", item: Board.into("", item))]
+        case .sizes, .shrinking, .versus, .painting:
+            return []
         }
     }
 
@@ -110,7 +141,9 @@ enum Board: Hashable {
         case .line:
             [CGPoint(x: 0.5, y: 0.2), CGPoint(x: 0.5, y: 0.78), CGPoint(x: 0.5, y: 0.36),
              CGPoint(x: 0.5, y: 0.62), CGPoint(x: 0.5, y: 0.07)]
-        case .piles, .clearing:
+        case .sizes:
+            [CGPoint(x: 1, y: 1)]
+        case .piles, .clearing, .shrinking, .versus, .painting:
             [CGPoint(x: 0.5, y: 0.46), CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.22), CGPoint(x: 0.2, y: 0.74),
              CGPoint(x: 0.8, y: 0.76), CGPoint(x: 0.5, y: 0.1), CGPoint(x: 0.5, y: 0.9), CGPoint(x: 0.18, y: 0.47),
              CGPoint(x: 0.82, y: 0.49)]
@@ -125,7 +158,7 @@ enum Board: Hashable {
         switch self {
         case .rings(_, let names):
             guard names.isEmpty, let furthest = placed.max(by: { Board.reach($0) < Board.reach($1) }) else { return nil }
-            return BoardReading(note: "You put this furthest out", words: furthest.text)
+            return BoardReading(note: "Furthest out", words: furthest.text)
         case .circle(_, let outside):
             let left = placed.filter { place(of: $0) == outside }.map(\.text)
             return left.isEmpty ? nil : BoardReading(note: outside, words: left.joined(separator: "\n"))
@@ -138,6 +171,16 @@ enum Board: Hashable {
         case .clearing(let setDown):
             let down = items.filter { !$0.pile.isEmpty }.map(\.text)
             return down.isEmpty ? nil : BoardReading(note: setDown, words: down.joined(separator: "\n"))
+        case .sizes:
+            return Board.sizeReading(items)
+        case .shrinking:
+            return placed.first.map { BoardReading(note: "Small enough for this week", words: $0.text) }
+        case .versus:
+            let left = items.filter(\.pile.isEmpty)
+            guard items.count > 1, left.count == 1 else { return nil }
+            return BoardReading(note: "The one you kept", words: left[0].text)
+        case .painting:
+            return nil
         }
     }
 
