@@ -1,0 +1,201 @@
+import SwiftData
+import SwiftUI
+
+/// The first run: what you value, the principles you live by, the season you're
+/// in, then your rhythm.
+/// Every question can be left empty and answered later.
+struct WelcomeView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Query private var seasons: [Season]
+    @AppStorage(SettingsKey.values) private var values = ""
+    @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
+    @AppStorage(SettingsKey.reachOut) private var reachOut = false
+    @AppStorage(SettingsKey.onboarded) private var onboarded = false
+
+    @State private var page = 0
+    @State private var valuesText = ""
+    @State private var draft = SeasonDraft()
+    @State private var principleSheet: PrincipleSheet?
+    @State private var wantsReach = false
+    @State private var dictation = Dictation()
+
+    private let lastPage = 3
+
+    var body: some View {
+        ZStack {
+            Paper()
+            VStack(spacing: 0) {
+                ScrollView {
+                    content
+                        .frame(maxWidth: 560, alignment: .leading)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 24)
+                        .frame(maxWidth: .infinity)
+                }
+                .safeAreaBar(edge: .top) { topBar }
+                .scrollEdgeEffectStyle(.soft, for: .top)
+                bottomBar
+            }
+        }
+        .tint(Theme.ink)
+        .animation(.easeInOut(duration: 0.35), value: page)
+        .onAppear { valuesText = values }
+        .onDisappear { dictation.release() }
+        .sheet(item: $principleSheet) { PrincipleSheetView(sheet: $0) }
+        #if os(macOS)
+        .frame(minWidth: 560, minHeight: 680)
+        #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch page {
+        case 0:
+            VStack(alignment: .leading, spacing: 20) {
+                Text("What matters").eyebrow()
+                Text("What do you value, in a sentence or two?")
+                    .font(.lfTitle)
+                    .lineSpacing(4)
+                AnswerField(text: $valuesText, dictation: dictation)
+            }
+        case 1:
+            principlesPage
+        case 2:
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Your season").eyebrow()
+                Text("What time of your life is this?")
+                    .font(.lfTitle)
+                    .lineSpacing(4)
+                SeasonFields(draft: $draft)
+            }
+        default:
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Your rhythm").eyebrow()
+                Text("How often do you want to work with this?")
+                    .font(.lfTitle)
+                    .lineSpacing(4)
+                VStack(spacing: 8) {
+                    ForEach(Rhythm.allCases) { option in
+                        ChoiceRow(title: option.title, detail: option.detail, isOn: rhythm == option) {
+                            rhythm = option
+                        }
+                    }
+                }
+                if rhythm != .own {
+                    Text("Should Lifeform reach out?")
+                        .font(.lfBodyMedium)
+                        .padding(.top, 12)
+                    VStack(spacing: 8) {
+                        ChoiceRow(title: "Reach out to me", detail: "At times I choose, in my own words", isOn: wantsReach) {
+                            wantsReach = true
+                        }
+                        ChoiceRow(title: "I'll come to it", detail: "No notifications, no badge", isOn: !wantsReach) {
+                            wantsReach = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var principlesPage: some View {
+        let principles = PrincipleStore.shared.all
+        return VStack(alignment: .leading, spacing: 20) {
+            Text("Your principles").eyebrow()
+            Text("What do you live by?")
+                .font(.lfTitle)
+                .lineSpacing(4)
+            Text(principles.isEmpty
+                 ? "Write one or two in your own words. Each practice brings some of them back to you."
+                 : "These are yours. Open one to reword it or let it go.")
+                .font(.lfCallout)
+                .foregroundStyle(.secondary)
+                .lineSpacing(3)
+            if !principles.isEmpty {
+                CardGroup {
+                    ForEach(principles) { principle in
+                        Button { principleSheet = .edit(principle) } label: {
+                            HStack(spacing: 12) {
+                                Text("\(principle.number)")
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 18, alignment: .leading)
+                                Text(principle.title).multilineTextAlignment(.leading)
+                                Spacer(minLength: 8)
+                            }
+                            .foregroundStyle(Theme.ink)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            Button(principles.isEmpty ? "Write a principle" : "Add a principle") { principleSheet = .add }
+                .buttonStyle(.outline)
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button("Later", systemImage: "xmark") {
+                onboarded = true
+                dismiss()
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            Spacer()
+            ProgressDots(current: page, total: lastPage + 1)
+            Spacer()
+            Color.clear.frame(width: 24, height: 24)
+        }
+        .padding()
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            if page > 0 {
+                Button("Back") { page -= 1 }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button(page == lastPage ? (draft.isEmpty ? "Start" : "Start the season") : "Next") {
+                dictation.release()
+                if page < lastPage { page += 1 } else { finish() }
+            }
+            .buttonStyle(.ink)
+        }
+        .padding()
+    }
+
+    private func finish() {
+        values = valuesText.trimmed
+        if !draft.isEmpty {
+            for season in seasons where season.endedAt == nil { season.endedAt = Date() }
+            context.insert(draft.makeSeason())
+            try? context.save()
+        }
+        reachOut = wantsReach && rhythm != .own
+        onboarded = true
+        dismiss()
+        Task { await Reminders.shared.reachOutChanged() }
+    }
+}
+
+struct ProgressDots: View {
+    let current: Int
+    let total: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0..<total, id: \.self) { i in
+                Circle()
+                    .fill(i <= current ? Theme.ink : Theme.line)
+                    .frame(width: 6, height: 6)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(min(current + 1, total)) of \(total)")
+    }
+}

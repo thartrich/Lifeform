@@ -1,0 +1,94 @@
+import Foundation
+import Observation
+
+/// The person's own principles, kept on this device. A new person begins with
+/// none and writes their own.
+///
+/// `principles.json` holds Tyler's set. It fills the list only when Lifeform
+/// already ran on this device before people could write their own, or when a
+/// debug build is run from Xcode. A released copy never shows it to anyone new.
+@Observable
+final class PrincipleStore {
+    static let shared = PrincipleStore()
+
+    private static let key = "editedPrinciples"
+
+    private(set) var all: [Principle]
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: Self.key),
+           let saved = try? JSONDecoder().decode([Principle].self, from: data) {
+            all = saved
+            return
+        }
+        all = Self.isTylersCopy ? Principles.shared.all : []
+        // Written down right away, so this is decided only once.
+        if let data = try? JSONEncoder().encode(all) {
+            UserDefaults.standard.set(data, forKey: Self.key)
+        }
+    }
+
+    private static var isTylersCopy: Bool {
+        #if DEBUG
+        true
+        #else
+        // Settings that only earlier versions, or a finished first run, leave behind.
+        ["onboarded", "lastCompletedDay", "loginItemConfigured"]
+            .contains { UserDefaults.standard.object(forKey: $0) != nil }
+        #endif
+    }
+
+    func principle(id: String) -> Principle? { all.first { $0.id == id } }
+
+    /// Adds a new principle, or replaces the one with the same id.
+    func save(_ principle: Principle) {
+        var next = all
+        if let index = next.firstIndex(where: { $0.id == principle.id }) {
+            next[index] = principle
+        } else {
+            next.append(principle)
+        }
+        store(next)
+    }
+
+    func remove(id: String) {
+        store(all.filter { $0.id != id })
+    }
+
+    /// Moves a principle one place up (-1) or down (+1).
+    func move(id: String, by offset: Int) {
+        guard let from = all.firstIndex(where: { $0.id == id }) else { return }
+        let to = from + offset
+        guard all.indices.contains(to) else { return }
+        var next = all
+        next.swapAt(from, to)
+        store(next)
+    }
+
+    private func store(_ principles: [Principle]) {
+        all = principles.enumerated().map { index, p in
+            Principle(id: p.id, number: index + 1, title: p.title, line: p.line, note: p.note, questions: p.questions)
+        }
+        if let data = try? JSONEncoder().encode(all) {
+            UserDefaults.standard.set(data, forKey: Self.key)
+        }
+    }
+
+    /// The principles and questions for one practice. The set rotates so each
+    /// principle comes up equally often, with a different question each time.
+    func steps(for date: Date, count: Int) -> [PracticeStep] {
+        let total = all.count
+        guard total > 0 else { return [] }
+        let perDay = max(1, min(count, total))
+        let day = Principles.dayNumber(for: date)
+        return (0..<perDay).map { i in
+            let slot = day * perDay + i
+            let principle = all[slot % total]
+            let round = slot / total
+            let question = principle.questions.isEmpty
+                ? "What comes up for you?"
+                : principle.questions[round % principle.questions.count]
+            return PracticeStep(principle: principle, question: question)
+        }
+    }
+}

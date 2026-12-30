@@ -1,0 +1,92 @@
+{
+  "name": "Lifeform",
+  "opening": "Arrive here. Neither empty nor full. Three slow breaths, then begin.",
+  "intentionPrompt": "What one intention will you carry into today?",
+  "closing": "It is set in motion. Go gently, and go whole.",
+  "principles": [
+    {
+      "id": "clarity",
+      "number": 1,
+      "title": "Clarity Without Dilution",
+      "line": "I arrive whole, undiluted, or I don't arrive at all.",
+      "note": "Start from a state of no dilution, neither empty nor full.",
+      "questions": [
+        "What would it look like to arrive whole today?",
+        "Where might you dilute yourself today, and how will you notice?",
+        "What are you bringing to this day, just as it is?"
+      ]
+    },
+    {
+      "id": "all-in",
+      "number": 2,
+      "title": "All In or Not at All",
+      "line": "Every no is a clearing. I save my yes for what aligns with my inner core.",
+      "note": null,
+      "questions": [
+        "What is one yes today that aligns with your core?",
+        "What will you clear today with a no?",
+        "Where do you want to be all in today?"
+      ]
+    },
+    {
+      "id": "enough",
+      "number": 3,
+      "title": "Your Current State Is Enough",
+      "line": "My current state of being is enough. Here, now, is the time, and the world is what's possible today.",
+      "note": null,
+      "questions": [
+        "How are you arriving this morning?",
+        "What is here, now, that is already enough?",
+        "What is possible today, from exactly where you stand?"
+      ]
+    },
+    {
+      "id": "revision",
+      "number": 4,
+      "title": "Continual Revision",
+      "line": "Like stone beneath the sea, I am shaped by every returning wave. I am not finished. I am in revision.",
+      "note": "A boulder, shaped by the ocean.",
+      "questions": [
+        "What wave is shaping you right now?",
+        "What part of you is in revision?",
+        "What did yesterday teach you?"
+      ]
+    },
+    {
+      "id": "truth",
+      "number": 5,
+      "title": "Truth Always Surfaces",
+      "line": "What is true in me will always rise, like light through still water.",
+      "note": null,
+      "questions": [
+        "What feels true in you this morning?",
+        "What is rising to the surface?",
+        "If the water were completely still, what would you see?"
+      ]
+    },
+    {
+      "id": "togetherhood",
+      "number": 6,
+      "title": "Togetherhood",
+      "line": "I am one wave in a greater sea, resolute in action for the betterment of all.",
+      "note": null,
+      "questions": [
+        "Who will your actions touch today?",
+        "How can you be one good wave for someone today?",
+        "What can you give to the greater sea today?"
+      ]
+    },
+    {
+      "id": "long-view",
+      "number": 7,
+      "title": "The Long View",
+      "line": "I plant what I may never see full grown. I build toward a horizon worth reaching.",
+      "note": null,
+      "questions": [
+        "What are you planting today that you may never see full grown?",
+        "What horizon are you building toward?",
+        "What small act today serves the long view?"
+      ]
+    }
+  ]
+}

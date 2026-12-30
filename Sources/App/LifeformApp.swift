@@ -1,0 +1,223 @@
+import Combine
+import SwiftData
+import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+@main
+struct LifeformApp: App {
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
+    #else
+    @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var appDelegate
+    #endif
+
+    let container: ModelContainer = {
+        do {
+            // Stored on this device. To sync iPhone and Mac later, add the iCloud
+            // capability and switch this to `cloudKitDatabase: .automatic`.
+            let config = ModelConfiguration(cloudKitDatabase: .none)
+            return try ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, configurations: config)
+        } catch {
+            fatalError("Couldn't open the log: \(error)")
+        }
+    }()
+
+    init() {
+        // Before any screen reads a setting, so first-run defaults are right.
+        Reminders.registerDefaults()
+    }
+
+    var body: some Scene {
+        #if os(macOS)
+        Window("Lifeform", id: "main") {
+            RootView()
+        }
+        .modelContainer(container)
+        .defaultSize(width: 760, height: 790)
+
+        // The menu bar icon keeps the app reachable after the window is closed,
+        // and lets the unlock nudge reopen the window.
+        MenuBarExtra {
+            MenuBarContent()
+        } label: {
+            MenuBarLabel()
+        }
+
+        Settings {
+            SettingsView()
+                .frame(width: 460)
+        }
+        #else
+        WindowGroup {
+            RootView()
+        }
+        .modelContainer(container)
+        #endif
+    }
+}
+
+struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Bindable private var state = AppState.shared
+    @AppStorage(SettingsKey.appearance) private var appearance: Appearance = .system
+    @AppStorage(SettingsKey.onboarded) private var onboarded = false
+
+    var body: some View {
+        TabView {
+            Tab("Today", systemImage: "sunrise") { TodayView() }
+            Tab("Season", systemImage: "leaf") { SeasonView() }
+            Tab("Log", systemImage: "book.closed") { LogView() }
+            Tab("Insights", systemImage: "sparkles") { InsightsView() }
+            #if os(iOS)
+            Tab("Settings", systemImage: "gearshape") { SettingsView() }
+            #endif
+        }
+        .tint(Theme.ink)
+        #if os(macOS)
+        .background(NativeWindowAnimation())
+        #endif
+        #if os(iOS)
+        .fullScreenCover(item: $state.sheet) { screen(for: $0) }
+        #else
+        .sheet(item: $state.sheet) { screen(for: $0) }
+        #endif
+        .onAppear {
+            appearance.apply()
+            if !onboarded && state.sheet == nil { state.sheet = .welcome }
+        }
+        .onChange(of: appearance) { _, choice in choice.apply() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                appearance.apply()
+                Task { await Reminders.shared.reschedule() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func screen(for sheet: AppSheet) -> some View {
+        switch sheet {
+        case .welcome: WelcomeView()
+        case .practice: PracticeView()
+        case .close: CurrentCloseView()
+        }
+    }
+}
+
+// MARK: - iPhone
+
+#if os(iOS)
+final class PhoneAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Reminders.shared.configure()
+        Task { await Reminders.shared.reschedule() }
+        return true
+    }
+}
+#endif
+
+// MARK: - Mac
+
+#if os(macOS)
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Reminders.shared.configure()
+
+        // "Opening the computer to start work": unlocking the screen, waking from
+        // sleep, switching back into this user session, or logging in.
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(startOfDay), name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(startOfDay), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(startOfDay),
+                                                            name: Notification.Name("com.apple.screenIsUnlocked"),
+                                                            object: nil)
+
+        Task { @MainActor in
+            await Reminders.shared.reschedule()
+            await Reminders.shared.startOfDayDetected()
+        }
+    }
+
+    @objc private func startOfDay() {
+        Task { @MainActor in
+            // Give the desktop a moment to appear before nudging.
+            try? await Task.sleep(for: .seconds(3))
+            await Reminders.shared.startOfDayDetected()
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// ⌘Q: hide each open window first, so it plays the same native close
+    /// animation as ⌘W, then quit once the animation has finished.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let windows = sender.windows.filter { $0.isVisible && $0.level == .normal }
+        guard !windows.isEmpty else { return .terminateNow }
+
+        for window in windows {
+            window.animationBehavior = .documentWindow
+            window.orderOut(nil)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}
+
+/// Gives the SwiftUI window AppKit's standard document-window animation, the
+/// same soft scale-and-fade Mail uses when a window closes.
+struct NativeWindowAnimation: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { WindowHook() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class WindowHook: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.animationBehavior = .documentWindow
+        }
+    }
+}
+
+/// Lives in the menu bar for the whole app lifetime, so it can always reopen
+/// the main window when a nudge or notification asks for it.
+struct MenuBarLabel: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image("MenuBarIcon")
+            .renderingMode(.template)
+            .onReceive(NotificationCenter.default.publisher(for: .openMainWindow)) { _ in
+                openWindow(id: "main")
+            }
+    }
+}
+
+struct MenuBarContent: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(Reminders.shared.isSet ? "Practice again" : "Begin") {
+            openWindow(id: "main")
+            Reminders.shared.open(.practice)
+        }
+        Button(Rhythm.saved.closeTitle) {
+            openWindow(id: "main")
+            Reminders.shared.open(.close)
+        }
+        Button("Open Lifeform") {
+            openWindow(id: "main")
+            NSApp.activate()
+        }
+        Divider()
+        SettingsLink { Text("Settings…") }
+        Button("Quit") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
+    }
+}
+#endif
