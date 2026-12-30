@@ -26,6 +26,18 @@ enum Theme {
         })
         #endif
     }
+    /// The outline of the field on Today while it's in use: the same grey, a
+    /// step stronger.
+    static var lineStrong: Color {
+        #if os(iOS)
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.42) : UIColor(white: 0, alpha: 0.28) })
+        #else
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? NSColor(white: 1, alpha: 0.32) : NSColor(white: 0, alpha: 0.28)
+        })
+        #endif
+    }
     /// The bars in graphs.
     static let graph = Color(red: 0.36, green: 0.59, blue: 0.64)
 

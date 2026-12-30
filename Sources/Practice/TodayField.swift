@@ -52,7 +52,7 @@ struct TodayField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 14) {
-                TextField("What's on your mind?", text: $text, prompt: Text("What's on your mind?"), axis: .vertical)
+                TextField("What's going on in your life?", text: $text, prompt: Text("What's going on in your life?"), axis: .vertical)
                     .textFieldStyle(.plain)
                     .labelsHidden()
                     .font(.lfTitle3.weight(.regular))
@@ -81,7 +81,7 @@ struct TodayField: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 12)
             .background(Theme.paper, in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(isTyping || isListening ? Theme.tealLabel : Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(isTyping || isListening ? Theme.lineStrong : Theme.line, lineWidth: 1))
             .shadow(color: .black.opacity(0.08), radius: 14, y: 5)
             .contentShape(RoundedRectangle(cornerRadius: 24))
             .onTapGesture { isTyping = true }
@@ -119,7 +119,7 @@ struct TodayField: View {
                 if let place { Text(place.title).font(.lfCallout) }
             }
             .foregroundStyle(Theme.tealLabel)
-            .frame(minWidth: 32, minHeight: 36)
+            .frame(minWidth: 32, minHeight: 36, alignment: .leading)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
