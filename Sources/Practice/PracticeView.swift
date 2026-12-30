@@ -79,7 +79,7 @@ struct PracticeView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("\(step.principle.number) · \(step.principle.title)")
                     .eyebrow()
-                Text(step.principle.line)
+                Text(step.principle.line.isEmpty ? step.principle.title : step.principle.line)
                     .font(.lfTitle)
                     .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// The person's own principles, kept on this device. A new person begins with
 /// none and writes their own.
@@ -14,8 +15,18 @@ final class PrincipleStore {
     private static let key = "editedPrinciples"
 
     private(set) var all: [Principle]
+    private let isSaved: Bool
 
-    private init() {
+    /// An empty list that is never written to this device, for trying the
+    /// welcome as a new person.
+    static func temporary() -> PrincipleStore { PrincipleStore(isSaved: false) }
+
+    private init(isSaved: Bool = true) {
+        self.isSaved = isSaved
+        guard isSaved else {
+            all = []
+            return
+        }
         if let data = UserDefaults.standard.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([Principle].self, from: data) {
             all = saved
@@ -69,6 +80,7 @@ final class PrincipleStore {
         all = principles.enumerated().map { index, p in
             Principle(id: p.id, number: index + 1, title: p.title, line: p.line, note: p.note, questions: p.questions)
         }
+        guard isSaved else { return }
         if let data = try? JSONEncoder().encode(all) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
@@ -90,5 +102,18 @@ final class PrincipleStore {
                 : principle.questions[round % principle.questions.count]
             return PracticeStep(principle: principle, question: question)
         }
+    }
+}
+
+private struct PrincipleStoreKey: EnvironmentKey {
+    static let defaultValue = PrincipleStore.shared
+}
+
+extension EnvironmentValues {
+    /// The principles a screen reads and writes. The person's own, except while
+    /// trying the welcome as a new person.
+    var principleStore: PrincipleStore {
+        get { self[PrincipleStoreKey.self] }
+        set { self[PrincipleStoreKey.self] = newValue }
     }
 }

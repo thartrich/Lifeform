@@ -76,7 +76,7 @@ enum PreviewData {
 #Preview("Practice") { PracticeView().modelContainer(PreviewData.container) }
 #Preview("Evening close") { CloseView(entry: PreviewData.sampleEntry).modelContainer(PreviewData.container) }
 #Preview("Season") { SeasonView().modelContainer(PreviewData.container) }
-#Preview("Welcome") { WelcomeView().modelContainer(PreviewData.container) }
+#Preview("Welcome") { WelcomeView(mode: .tryAsNew).modelContainer(PreviewData.container) }
 #Preview("Log") { LogView().modelContainer(PreviewData.container) }
 #Preview("Entry") { NavigationStack { EntryDetailView(entry: PreviewData.sampleEntry) }.modelContainer(PreviewData.container) }
 #Preview("Insights") { InsightsView().modelContainer(PreviewData.container) }

@@ -2,10 +2,12 @@ import SwiftUI
 
 /// Every principle, to open, reword, add to or reorder.
 struct PrincipleListView: View {
+    @Environment(\.principleStore) private var store
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if PrincipleStore.shared.all.isEmpty {
+                if store.all.isEmpty {
                     Text("Nothing here yet. Write the first one in your own words.")
                         .font(.lfBody)
                         .foregroundStyle(.secondary)
@@ -29,7 +31,7 @@ struct PrincipleListView: View {
 
 /// Numbered rows that open into the editor.
 struct PrincipleRows: View {
-    @State private var store = PrincipleStore.shared
+    @Environment(\.principleStore) private var store
 
     var body: some View {
         CardGroup {
@@ -120,7 +122,7 @@ struct PrincipleSheetView: View {
 struct ServesPicker: View {
     @Binding var principleID: String
 
-    @State private var store = PrincipleStore.shared
+    @Environment(\.principleStore) private var store
     @State private var sheet: PrincipleSheet?
 
     var body: some View {
@@ -169,7 +171,9 @@ struct PrincipleEditView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.inSettingsWindow) private var inSettingsWindow
+    @Environment(\.principleStore) private var store
     @State private var title: String
+    @State private var note: String
     @State private var line: String
     @State private var questions: [String]
     @State private var confirmRemove = false
@@ -179,6 +183,7 @@ struct PrincipleEditView: View {
         self.onSave = onSave
         _title = State(initialValue: principle?.title ?? "")
         _line = State(initialValue: principle?.line ?? "")
+        _note = State(initialValue: principle?.note ?? "")
         _questions = State(initialValue: principle?.questions ?? [""])
     }
 
@@ -187,6 +192,7 @@ struct PrincipleEditView: View {
             VStack(alignment: .leading, spacing: 24) {
                 LineField(label: "Name", prompt: "A few words", text: $title)
                 LineField(label: "The line you live by", prompt: "In your own words", text: $line)
+                LineField(label: "Where it comes from", prompt: "Optional. Shown when you practice it", text: $note)
 
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Questions it asks").eyebrow()
@@ -224,7 +230,7 @@ struct PrincipleEditView: View {
         }
         .confirmationDialog("Let this principle go?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Let it go", role: .destructive) {
-                if let principle { PrincipleStore.shared.remove(id: principle.id) }
+                if let principle { store.remove(id: principle.id) }
                 dismiss()
             }
         } message: {
@@ -235,12 +241,12 @@ struct PrincipleEditView: View {
     private func save() {
         let saved = Principle(
             id: principle?.id ?? UUID().uuidString,
-            number: principle?.number ?? PrincipleStore.shared.all.count + 1,
+            number: principle?.number ?? store.all.count + 1,
             title: title.trimmed,
             line: line.trimmed,
-            note: principle?.note,
+            note: note.trimmed.isEmpty ? nil : note.trimmed,
             questions: questions.map(\.trimmed).filter { !$0.isEmpty })
-        PrincipleStore.shared.save(saved)
+        store.save(saved)
         onSave(saved)
         dismiss()
     }

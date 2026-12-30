@@ -167,6 +167,9 @@ struct RootView: View {
     private func screen(for sheet: AppSheet) -> some View {
         switch sheet {
         case .welcome: WelcomeView()
+        case .intro: WelcomeView(mode: .intro)
+        case .setup: WelcomeView(mode: .setup)
+        case .tryAsNew: WelcomeView(mode: .tryAsNew)
         case .practice: PracticeView()
         case .close: CurrentCloseView()
         }

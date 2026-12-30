@@ -40,6 +40,8 @@ extension Notification.Name {
 /// The full-screen moments of the app. One shows at a time.
 enum AppSheet: String, Identifiable {
     case welcome, practice, close
+    /// The welcome again, opened from Settings.
+    case intro, setup, tryAsNew
     var id: String { rawValue }
 }
 

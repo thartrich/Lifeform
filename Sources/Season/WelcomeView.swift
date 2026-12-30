@@ -6,28 +6,56 @@ extension SettingsKey {
     static let introSeen = "introSeen"
 }
 
+/// Why the welcome is open.
+enum WelcomeMode {
+    /// The first launch.
+    case first
+    /// Only the three opening pages, from Settings.
+    case intro
+    /// Everything again, with the person's own answers filled in.
+    case setup
+    /// Everything as a new person sees it. Nothing is saved.
+    case tryAsNew
+}
+
 /// The first launch: three pages on what Lifeform is, how it works and what to
-/// do first, then the questions. Anyone who has already answered them, or who
-/// reopens the pages from Settings, sees only the pages.
+/// do first, then the questions. All of it can be opened again from Settings.
 struct WelcomeView: View {
+    var mode: WelcomeMode = .first
+
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKey.onboarded) private var onboarded = false
 
-    @State private var showsIntro = !UserDefaults.standard.bool(forKey: SettingsKey.introSeen)
+    @State private var introDone = false
+    @State private var introSeen = UserDefaults.standard.bool(forKey: SettingsKey.introSeen)
+    @State private var trialStore = PrincipleStore.temporary()
+
+    private var showsIntro: Bool {
+        !introDone && (mode != .first || !introSeen)
+    }
+
+    private var asksQuestions: Bool {
+        switch mode {
+        case .first: !onboarded
+        case .intro: false
+        case .setup, .tryAsNew: true
+        }
+    }
 
     var body: some View {
         Group {
             if showsIntro {
-                IntroView(continues: !onboarded) {
-                    UserDefaults.standard.set(true, forKey: SettingsKey.introSeen)
-                    if onboarded { dismiss() } else { showsIntro = false }
+                IntroView(continues: asksQuestions) {
+                    if mode == .first { UserDefaults.standard.set(true, forKey: SettingsKey.introSeen) }
+                    if asksQuestions { introDone = true } else { dismiss() }
                 }
             } else {
-                WelcomeQuestions()
+                WelcomeQuestions(mode: mode)
             }
         }
+        .environment(\.principleStore, mode == .tryAsNew ? trialStore : .shared)
         .tint(Theme.tealLabel)
-        .animation(.easeInOut(duration: 0.35), value: showsIntro)
+        .animation(.easeInOut(duration: 0.35), value: introDone)
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 560)
         #endif
@@ -189,26 +217,59 @@ struct IntroRow<Mark: View>: View {
     }
 }
 
-/// The questions: what you value, the principles you live by, the season you're
-/// in, then your rhythm.
+/// The questions: what you value, a principle you live by, the season you're
+/// in, then your rhythm. A person without principles is guided to their first
+/// one by three short questions. Lifeform only asks; the words are theirs.
 /// Every question can be left empty and answered later.
 struct WelcomeQuestions: View {
+    let mode: WelcomeMode
+
+    private enum Step {
+        case values
+        /// Finding a principle: a time it was true, what mattered, the words.
+        case moment, heart, words
+        /// The principles written so far.
+        case principles
+        case season, rhythm
+
+        /// Which of the four dots it belongs to.
+        var part: Int {
+            switch self {
+            case .values: 0
+            case .moment, .heart, .words, .principles: 1
+            case .season: 2
+            case .rhythm: 3
+            }
+        }
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
+    @Environment(\.principleStore) private var store
     @Query private var seasons: [Season]
-    @AppStorage(SettingsKey.values) private var values = ""
-    @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
-    @AppStorage(SettingsKey.reachOut) private var reachOut = false
+    @AppStorage(SettingsKey.values) private var savedValues = ""
+    @AppStorage(SettingsKey.rhythm) private var savedRhythm: Rhythm = .daily
+    @AppStorage(SettingsKey.reachOut) private var savedReachOut = false
     @AppStorage(SettingsKey.onboarded) private var onboarded = false
 
-    @State private var page = 0
-    @State private var valuesText = ""
-    @State private var draft = SeasonDraft()
-    @State private var principleSheet: PrincipleSheet?
+    @State private var step: Step = .values
+    @State private var isFilled = false
+    @State private var values = ""
+    @State private var rhythm: Rhythm = .daily
     @State private var wantsReach = false
+    @State private var draft = SeasonDraft()
+
+    @State private var moment = ""
+    @State private var heart = ""
+    @State private var line = ""
+    @State private var name = ""
+    @State private var question = ""
+
+    @State private var principleSheet: PrincipleSheet?
     @State private var dictation = Dictation()
 
-    private let lastPage = 3
+    /// The season being lived now. Going through setup again edits it.
+    private var openSeason: Season? { seasons.first { $0.endedAt == nil } }
 
     var body: some View {
         ZStack {
@@ -221,14 +282,15 @@ struct WelcomeQuestions: View {
                         .padding(.vertical, 24)
                         .frame(maxWidth: .infinity)
                 }
+                .id(step)
                 .safeAreaBar(edge: .top) { topBar }
                 .scrollEdgeEffectStyle(.soft, for: .top)
                 bottomBar
             }
         }
         .tint(Theme.tealLabel)
-        .animation(.easeInOut(duration: 0.35), value: page)
-        .onAppear { valuesText = values }
+        .animation(.easeInOut(duration: 0.35), value: step)
+        .onAppear(perform: fill)
         .onDisappear { dictation.release() }
         .sheet(item: $principleSheet) { PrincipleSheetView(sheet: $0) }
         #if os(macOS)
@@ -236,135 +298,268 @@ struct WelcomeQuestions: View {
         #endif
     }
 
+    /// Starts from what the person already answered, or from nothing.
+    private func fill() {
+        guard !isFilled else { return }
+        isFilled = true
+        guard mode != .tryAsNew else { return }
+        values = savedValues
+        rhythm = savedRhythm
+        wantsReach = savedReachOut
+        if mode == .setup, let openSeason { draft = SeasonDraft(openSeason) }
+    }
+
     @ViewBuilder
     private var content: some View {
-        switch page {
-        case 0:
-            VStack(alignment: .leading, spacing: 20) {
-                Text("What matters").eyebrow()
-                Text("What do you value, in a sentence or two?")
-                    .font(.lfTitle)
-                    .lineSpacing(4)
-                AnswerField(text: $valuesText, dictation: dictation)
+        switch step {
+        case .values:
+            page("What matters", "What do you value, in a sentence or two?") {
+                AnswerField(text: $values, dictation: dictation)
             }
-        case 1:
+        case .moment:
+            page(store.all.isEmpty ? "Your first principle" : "Another principle",
+                 "When have you felt most like yourself?",
+                 detail: "Three short questions help you find the words for something you already live by.") {
+                AnswerField(text: $moment, dictation: dictation)
+            }
+        case .heart:
+            page("What mattered", "What were you holding on to that you wouldn't let go of?") {
+                said(moment)
+                AnswerField(text: $heart, dictation: dictation)
+            }
+        case .words:
+            page("Your words", "Can you say it in one line?") {
+                said(moment)
+                said(heart)
+                VStack(alignment: .leading, spacing: 22) {
+                    LineField(label: "The line you live by", prompt: "In your own words", text: $line)
+                    LineField(label: "What would you call it?", prompt: "A few words", text: $name)
+                    LineField(label: "What could it ask you on an ordinary day?", prompt: "Optional", text: $question)
+                }
+            }
+        case .principles:
             principlesPage
-        case 2:
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Your season").eyebrow()
-                Text("What time of your life is this?")
-                    .font(.lfTitle)
-                    .lineSpacing(4)
+        case .season:
+            page("Your season", "What time of your life is this?") {
                 SeasonFields(draft: $draft)
             }
-        default:
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Your rhythm").eyebrow()
-                Text("How often do you want to work with this?")
-                    .font(.lfTitle)
-                    .lineSpacing(4)
-                VStack(spacing: 8) {
-                    ForEach(Rhythm.allCases) { option in
-                        ChoiceRow(title: option.title, detail: option.detail, isOn: rhythm == option) {
-                            rhythm = option
-                        }
-                    }
-                }
-                if rhythm != .own {
-                    Text("Should Lifeform reach out?")
-                        .font(.lfBodyMedium)
-                        .padding(.top, 12)
-                    VStack(spacing: 8) {
-                        ChoiceRow(title: "Reach out to me", detail: "At times I choose, in my own words", isOn: wantsReach) {
-                            wantsReach = true
-                        }
-                        ChoiceRow(title: "I'll come to it", detail: "No notifications, no badge", isOn: !wantsReach) {
-                            wantsReach = false
-                        }
-                    }
+        case .rhythm:
+            rhythmPage
+        }
+    }
+
+    private func page<Fields: View>(_ eyebrow: String, _ title: String, detail: String? = nil,
+                                    @ViewBuilder fields: () -> Fields) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text(eyebrow).eyebrow()
+            Text(title)
+                .font(.lfTitle)
+                .lineSpacing(4)
+            if let detail {
+                Text(detail)
+                    .font(.lfCallout)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+            }
+            fields()
+        }
+    }
+
+    /// An earlier answer, kept in view while the next one is written.
+    @ViewBuilder
+    private func said(_ answer: String) -> some View {
+        if !answer.trimmed.isEmpty {
+            HStack(spacing: 14) {
+                Rectangle().fill(Theme.tealLabel).frame(width: 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("You said").font(.lfCaption).foregroundStyle(.secondary)
+                    Text(answer.trimmed).font(.lfBody).lineSpacing(3)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
         }
     }
 
     private var principlesPage: some View {
-        let principles = PrincipleStore.shared.all
-        return VStack(alignment: .leading, spacing: 20) {
-            Text("Your principles").eyebrow()
-            Text("What do you live by?")
-                .font(.lfTitle)
-                .lineSpacing(4)
-            Text(principles.isEmpty
-                 ? "Write one or two in your own words. Each practice brings some of them back to you."
-                 : "These are yours. Open one to reword it or let it go.")
-                .font(.lfCallout)
-                .foregroundStyle(.secondary)
-                .lineSpacing(3)
-            if !principles.isEmpty {
-                CardGroup {
-                    ForEach(principles) { principle in
-                        Button { principleSheet = .edit(principle) } label: {
-                            HStack(spacing: 12) {
-                                Text("\(principle.number)")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 18, alignment: .leading)
-                                Text(principle.title).multilineTextAlignment(.leading)
-                                Spacer(minLength: 8)
-                            }
-                            .foregroundStyle(Theme.ink)
-                            .padding(.vertical, 12)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            Button(principles.isEmpty ? "Write a principle" : "Add a principle") { principleSheet = .add }
+        page("Your principles", store.all.count == 1 ? "Here's one you live by." : "Here's what you live by.",
+             detail: "Open one to reword it. Each practice brings some of them back to you.") {
+            if !store.all.isEmpty { principleRows }
+            Button("Find another") { go(to: .moment) }
                 .buttonStyle(.outline)
         }
     }
 
-    private var topBar: some View {
-        HStack {
-            Button("Later", systemImage: "xmark") {
-                onboarded = true
-                dismiss()
+    private var principleRows: some View {
+        CardGroup {
+            ForEach(store.all) { principle in
+                Button { principleSheet = .edit(principle) } label: {
+                    HStack(spacing: 12) {
+                        Text("\(principle.number)")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, alignment: .leading)
+                        Text(principle.title).multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            Spacer()
-            ProgressDots(current: page, total: lastPage + 1)
-            Spacer()
-            Color.clear.frame(width: 24, height: 24)
+        }
+    }
+
+    private var rhythmPage: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Your rhythm").eyebrow()
+            Text("How often do you want to work with this?")
+                .font(.lfTitle)
+                .lineSpacing(4)
+            VStack(spacing: 8) {
+                ForEach(Rhythm.allCases) { option in
+                    ChoiceRow(title: option.title, detail: option.detail, isOn: rhythm == option) {
+                        rhythm = option
+                    }
+                }
+            }
+            if rhythm != .own {
+                Text("Should Lifeform reach out?")
+                    .font(.lfBodyMedium)
+                    .padding(.top, 12)
+                VStack(spacing: 8) {
+                    ChoiceRow(title: "Reach out to me", detail: "At times I choose, in my own words", isOn: wantsReach) {
+                        wantsReach = true
+                    }
+                    ChoiceRow(title: "I'll come to it", detail: "No notifications, no badge", isOn: !wantsReach) {
+                        wantsReach = false
+                    }
+                }
+            }
+        }
+    }
+
+    private var topBar: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Button("Later", systemImage: "xmark") {
+                    if mode == .first { onboarded = true }
+                    dismiss()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                Spacer()
+                ProgressDots(current: step.part, total: 4)
+                Spacer()
+                Color.clear.frame(width: 24, height: 24)
+            }
+            if mode == .tryAsNew {
+                Text("Trying it as a new person. Nothing is saved.")
+                    .font(.lfCaption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding()
     }
 
+    // MARK: Moving through
+
+    private var isFindingPrinciple: Bool { step == .moment || step == .heart || step == .words }
+
     private var bottomBar: some View {
-        HStack {
-            if page > 0 {
-                Button("Back") { page -= 1 }
+        HStack(spacing: 20) {
+            if step != .values {
+                Button("Back", action: back)
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             }
             Spacer()
-            Button(page == lastPage ? (draft.isEmpty ? "Start" : "Start the season") : "Next") {
-                dictation.release()
-                if page < lastPage { page += 1 } else { finish() }
+            if isFindingPrinciple {
+                Button("Skip") { go(to: store.all.isEmpty ? .season : .principles) }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.tealLabel)
             }
-            .buttonStyle(.ink)
+            Button(nextTitle, action: next)
+                .buttonStyle(.ink)
+                .disabled(step == .words && line.trimmed.isEmpty && name.trimmed.isEmpty)
         }
         .padding()
     }
 
+    private var nextTitle: String {
+        switch step {
+        case .words: "Keep it"
+        case .rhythm: mode == .setup ? "Done" : (draft.isEmpty ? "Start" : "Start the season")
+        default: "Next"
+        }
+    }
+
+    private func next() {
+        switch step {
+        case .values: go(to: store.all.isEmpty ? .moment : .principles)
+        case .moment: go(to: .heart)
+        case .heart: go(to: .words)
+        case .words:
+            keepPrinciple()
+            go(to: .principles)
+        case .principles: go(to: .season)
+        case .season: go(to: .rhythm)
+        case .rhythm: finish()
+        }
+    }
+
+    private func back() {
+        switch step {
+        case .values: break
+        case .moment: go(to: store.all.isEmpty ? .values : .principles)
+        case .heart: go(to: .moment)
+        case .words: go(to: .heart)
+        case .principles: go(to: .values)
+        case .season: go(to: store.all.isEmpty ? .moment : .principles)
+        case .rhythm: go(to: .season)
+        }
+    }
+
+    private func go(to next: Step) {
+        dictation.release()
+        step = next
+    }
+
+    /// Saves the principle in the person's words. What they said on the way
+    /// there is kept with it, and comes back when they practice it.
+    private func keepPrinciple() {
+        let title = name.trimmed.isEmpty ? line.trimmed : name.trimmed
+        let origin = [moment.trimmed, heart.trimmed].filter { !$0.isEmpty }.joined(separator: "\n")
+        store.save(Principle(
+            id: UUID().uuidString,
+            number: store.all.count + 1,
+            title: title,
+            line: name.trimmed.isEmpty ? "" : line.trimmed,
+            note: origin.isEmpty ? nil : origin,
+            questions: question.trimmed.isEmpty ? [] : [question.trimmed]))
+        moment = ""
+        heart = ""
+        line = ""
+        name = ""
+        question = ""
+    }
+
     private func finish() {
-        values = valuesText.trimmed
-        if !draft.isEmpty {
+        dictation.release()
+        guard mode != .tryAsNew else {
+            dismiss()
+            return
+        }
+        savedValues = values.trimmed
+        savedRhythm = rhythm
+        if mode == .setup, let openSeason {
+            if !draft.isEmpty { draft.apply(to: openSeason) }
+        } else if !draft.isEmpty {
             for season in seasons where season.endedAt == nil { season.endedAt = Date() }
             context.insert(draft.makeSeason())
-            try? context.save()
         }
-        reachOut = wantsReach && rhythm != .own
+        try? context.save()
+        savedReachOut = wantsReach && rhythm != .own
         onboarded = true
         dismiss()
         Task { await Reminders.shared.reachOutChanged() }

@@ -43,11 +43,7 @@ struct SettingsView: View {
                     if rhythm != .own && reachOut { macSection }
                     #endif
                     practiceSection
-                    Button("How Lifeform works") {
-                        UserDefaults.standard.set(false, forKey: SettingsKey.introSeen)
-                        Reminders.shared.open(.welcome)
-                    }
-                    .buttonStyle(.outline)
+                    welcomeSection
                 }
                 .column()
             }
@@ -119,6 +115,29 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private var welcomeSection: some View {
+        section("Welcome", footer: "Trying it as a new person starts with nothing filled in and saves nothing. Your principles, season and entries stay as they are.") {
+            CardGroup {
+                welcomeRow("How Lifeform works", .intro)
+                welcomeRow("Go through setup again", .setup)
+                welcomeRow("Try it as a new person", .tryAsNew)
+            }
+        }
+    }
+
+    private func welcomeRow(_ title: String, _ sheet: AppSheet) -> some View {
+        Button { Reminders.shared.open(sheet) } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(Theme.ink)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     #if os(macOS)

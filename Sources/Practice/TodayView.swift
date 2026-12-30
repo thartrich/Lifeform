@@ -100,9 +100,11 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(principle.number). \(principle.title)")
                         .font(.lfTitle3.weight(.bold))
-                    Text(principle.line)
-                        .font(.lfBody)
-                        .lineSpacing(3)
+                    if !principle.line.isEmpty {
+                        Text(principle.line)
+                            .font(.lfBody)
+                            .lineSpacing(3)
+                    }
                 }
                 .foregroundStyle(Theme.ink)
             }
