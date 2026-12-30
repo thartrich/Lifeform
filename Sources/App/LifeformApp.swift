@@ -84,6 +84,7 @@ struct RootView: View {
     @Bindable private var state = AppState.shared
     @AppStorage(SettingsKey.appearance) private var appearance: Appearance = .system
     @AppStorage(SettingsKey.onboarded) private var onboarded = false
+    @AppStorage(SettingsKey.introSeen) private var introSeen = false
 
     var body: some View {
         layout
@@ -98,7 +99,7 @@ struct RootView: View {
         #endif
         .onAppear {
             appearance.apply()
-            if !onboarded && state.sheet == nil { state.sheet = .welcome }
+            if (!onboarded || !introSeen) && state.sheet == nil { state.sheet = .welcome }
         }
         .onChange(of: appearance) { _, choice in choice.apply() }
         .onChange(of: scenePhase) { _, phase in

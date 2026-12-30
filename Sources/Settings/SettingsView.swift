@@ -43,6 +43,11 @@ struct SettingsView: View {
                     if rhythm != .own && reachOut { macSection }
                     #endif
                     practiceSection
+                    Button("How Lifeform works") {
+                        UserDefaults.standard.set(false, forKey: SettingsKey.introSeen)
+                        Reminders.shared.open(.welcome)
+                    }
+                    .buttonStyle(.outline)
                 }
                 .column()
             }
