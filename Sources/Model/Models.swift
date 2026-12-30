@@ -64,6 +64,21 @@ final class Season {
     var servesPrincipleID: String = ""
     var changes: [FormChange] = []
     var endedAt: Date?
+    /// One area on each line. Plain text, so seasons saved before areas
+    /// arrived open just as they were.
+    private var areasRaw: String = ""
+    private var restingRaw: String = ""
+
+    /// The parts of life the commitment is for.
+    var areas: [String] {
+        get { areasRaw.split(separator: "\n").map(String.init) }
+        set { areasRaw = newValue.joined(separator: "\n") }
+    }
+    /// The parts the person chose to let rest. Any other area is unmarked.
+    var resting: [String] {
+        get { restingRaw.split(separator: "\n").map(String.init) }
+        set { restingRaw = newValue.joined(separator: "\n") }
+    }
 
     init(name: String, startedAt: Date = Date(), roughEnd: String = "", commitment: String = "",
          smallest: String = "", servesPrincipleID: String = "") {

@@ -8,12 +8,10 @@ struct WorkbookView: View {
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
 
     @State private var areas = AreaStore.shared
-    @State private var state = AppState.shared
+    @Bindable private var state = AppState.shared
     @State private var search = ""
     @State private var opened: ActivityStart?
     @State private var letGo: WorkbookPage?
-    @State private var isAdding = false
-    @State private var newArea = ""
 
     /// nil shows everything.
     private var area: String? { state.workbookArea }
@@ -29,7 +27,7 @@ struct WorkbookView: View {
                             .foregroundStyle(.secondary)
                             .lineSpacing(3)
                     }
-                    tabs
+                    AreaTabs(selection: $state.workbookArea, canAdd: true)
                     if isBrowsing { begun }
                     if words.isEmpty { life }
                     ForEach(groups) { group in
@@ -58,54 +56,12 @@ struct WorkbookView: View {
         } message: { _ in
             Text("What you made on it will be gone.")
         }
-        .alert("Add an area", isPresented: $isAdding) {
-            TextField("Name", text: $newArea)
-            Button("Cancel", role: .cancel) {}
-            Button("Add") {
-                if let added = areas.add(newArea) { state.workbookArea = added }
-            }
-        } message: {
-            Text("A part of your life, such as Home or Learning.")
-        }
     }
 
     // MARK: Tabs and search
 
     private var words: String { search.trimmed }
     private var isBrowsing: Bool { area == nil && words.isEmpty }
-
-    private var tabs: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                tab("All", isOn: area == nil) { state.workbookArea = nil }
-                ForEach(areas.all, id: \.self) { each in
-                    tab(areas.name(of: each), isOn: area == each, color: Theme.area(each)) { state.workbookArea = each }
-                }
-                Button {
-                    newArea = ""
-                    isAdding = true
-                } label: {
-                    // The empty words keep it as tall as the others.
-                    ZStack {
-                        Text(" ")
-                        Image(systemName: "plus")
-                    }
-                }
-                .buttonStyle(ChipStyle(isOn: false))
-                .accessibilityLabel("Add an area")
-            }
-            .padding(.vertical, 1)
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-    }
-
-    /// All is teal. Each area takes the color of its dot on My designed life.
-    private func tab(_ name: String, isOn: Bool, color: AreaColor = .teal, action: @escaping () -> Void) -> some View {
-        Button(name, action: action)
-            .buttonStyle(ChipStyle(isOn: isOn, color: color))
-            .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
 
     private var groups: [ActivityGroup] {
         let found = words.isEmpty ? Activity.offered : Activity.offered.filter { $0.matches(words) }

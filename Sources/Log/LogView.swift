@@ -5,7 +5,24 @@ import SwiftUI
 struct LogView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
+    @Bindable private var state = AppState.shared
     @State private var letGo: Entry?
+
+    private var shown: [Entry] {
+        guard let area = state.logArea else { return entries }
+        return entries.filter { $0.areas.contains(area) }
+    }
+    /// The tabs arrive with the first area someone marks.
+    private var showsTabs: Bool { state.logArea != nil || entries.contains { !$0.areas.isEmpty } }
+
+    @ViewBuilder
+    private var nothingTouched: some View {
+        if shown.isEmpty, let area = state.logArea {
+            Text("No days have touched \(AreaStore.shared.name(of: area)) yet.")
+                .font(.lfBody)
+                .foregroundStyle(.secondary)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -45,7 +62,9 @@ struct LogView: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(entries) { entry in
+                if showsTabs { AreaTabs(selection: $state.logArea).padding(.bottom, 20) }
+                nothingTouched
+                ForEach(shown) { entry in
                     NavigationLink(value: entry) {
                         EntryRow(entry: entry)
                             .padding(.vertical, 10)
@@ -67,12 +86,23 @@ struct LogView: View {
     /// A list on iPhone, for swiping to delete.
     private var list: some View {
         List {
-            ForEach(entries) { entry in
+            if showsTabs {
+                AreaTabs(selection: $state.logArea)
+                    .padding(.vertical, 6)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            if shown.isEmpty {
+                nothingTouched
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            ForEach(shown) { entry in
                 NavigationLink(value: entry) { EntryRow(entry: entry) }
                     .listRowBackground(Color.clear)
             }
             .onDelete { offsets in
-                for entry in offsets.map({ entries[$0] }) { delete(entry) }
+                for entry in offsets.map({ shown[$0] }) { delete(entry) }
             }
         }
         .listStyle(.plain)
@@ -98,8 +128,12 @@ struct EntryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(entry.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                .eyebrow()
+            HStack {
+                Text(entry.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+                    .eyebrow()
+                Spacer(minLength: 12)
+                AreaDots(areas: entry.areas)
+            }
             Text(entry.intention.isEmpty ? (entry.answers.first?.text ?? "—") : entry.intention)
                 .font(.lfBodyMedium)
                 .lineLimit(2)
@@ -171,7 +205,14 @@ struct EntryDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Looking back").eyebrow()
                 if let carried = entry.carried { said("Did you carry it?", carried.title) }
-                if !entry.areas.isEmpty { said("What did it touch?", AreaStore.shared.names(of: entry.areas)) }
+                if !entry.areas.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("What did it touch?").font(.lfBodyMedium)
+                        WrapLayout(spacing: 18) {
+                            ForEach(entry.areas, id: \.self) { AreaName(area: $0) }
+                        }
+                    }
+                }
                 if !entry.gave.isEmpty { said("What gave you energy?", entry.gave) }
                 if !entry.drained.isEmpty { said("What drained it?", entry.drained) }
                 Button("Edit") { lookingBack = true }.buttonStyle(.outline)

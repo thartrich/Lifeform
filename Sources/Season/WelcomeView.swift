@@ -354,7 +354,7 @@ struct WelcomeQuestions: View {
             principlesPage
         case .season:
             page("Your season", "What time of your life is this?") {
-                SeasonFields(draft: $draft)
+                SeasonFields(draft: $draft, asksWhatRests: false)
             }
         case .rhythm:
             rhythmPage

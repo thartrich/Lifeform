@@ -20,6 +20,9 @@ struct InsightsView: View {
             .filter { $0.periodRaw == period.rawValue && $0.start == interval.start }
             .max { $0.createdAt < $1.createdAt }
     }
+    private var attention: Attention {
+        Attention(marks: entries.map { ($0.date, $0.areas) }, interval: interval)
+    }
     private var isCurrentPeriod: Bool { interval.holds(Date()) }
 
     var body: some View {
@@ -37,6 +40,7 @@ struct InsightsView: View {
                     header
                     reflectionCard
                     if !entries.isEmpty {
+                        if !attention.isEmpty { AttentionView(attention: attention, period: period) }
                         if !PrincipleStore.shared.all.isEmpty { principleBalance }
                         intentions
                         energy

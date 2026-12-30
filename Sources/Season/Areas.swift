@@ -73,38 +73,120 @@ struct AreaColor {
 struct AreaDot: View {
     let area: String
     var size: CGFloat = 11
+    /// An outline, for an area that's resting.
+    var isHollow = false
 
     @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
-        Circle()
-            .fill(prominence == .increased ? Color.white : Theme.area(area).label)
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        let color = prominence == .increased ? Color.white : Theme.area(area).label
+        ZStack {
+            if isHollow { Circle().strokeBorder(color, lineWidth: 2) } else { Circle().fill(color) }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The dots of a few areas in a row, read aloud by name.
+struct AreaDots: View {
+    let areas: [String]
+
+    var body: some View {
+        if !areas.isEmpty {
+            HStack(spacing: 5) {
+                ForEach(areas, id: \.self) { AreaDot(area: $0) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AreaStore.shared.names(of: areas))
+            .help(AreaStore.shared.names(of: areas))
+        }
     }
 }
 
 struct AreaName: View {
     let area: String
+    var isHollow = false
 
     var body: some View {
         HStack(spacing: 10) {
-            AreaDot(area: area)
+            AreaDot(area: area, isHollow: isHollow)
             Text(AreaStore.shared.name(of: area)).font(.lfBodyMedium)
         }
+    }
+}
+
+/// All, then a tab for each area. All is teal, and each area takes its color.
+struct AreaTabs: View {
+    /// nil is All.
+    @Binding var selection: String?
+    var canAdd = false
+
+    @State private var store = AreaStore.shared
+    @State private var adding = false
+    @State private var newName = ""
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                tab("All", isOn: selection == nil) { selection = nil }
+                ForEach(store.all, id: \.self) { area in
+                    tab(store.name(of: area), isOn: selection == area, color: Theme.area(area)) { selection = area }
+                }
+                if canAdd { addButton }
+            }
+            .padding(.vertical, 1)
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+        .alert("Add an area", isPresented: $adding) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Add") {
+                if let added = store.add(newName) { selection = added }
+            }
+        } message: {
+            Text("A part of your life, such as Home or Learning.")
+        }
+    }
+
+    private var addButton: some View {
+        Button {
+            newName = ""
+            adding = true
+        } label: {
+            // The empty words keep it as tall as the others.
+            ZStack {
+                Text(" ")
+                Image(systemName: "plus")
+            }
+        }
+        .buttonStyle(ChipStyle(isOn: false))
+        .accessibilityLabel("Add an area")
+    }
+
+    private func tab(_ name: String, isOn: Bool, color: AreaColor = .teal, action: @escaping () -> Void) -> some View {
+        Button(name, action: action)
+            .buttonStyle(ChipStyle(isOn: isOn, color: color))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
 /// Tap the areas a day, week or month touched.
 struct AreaPicker: View {
     @Binding var selection: [String]
+    /// Shown before the rest, such as the season's own.
+    var first: [String] = []
 
     @State private var store = AreaStore.shared
     @State private var adding = false
     @State private var newName = ""
 
     /// Everything on offer, plus any older name this entry already holds.
-    private var offered: [String] { store.all + selection.filter { !store.all.contains($0) } }
+    private var offered: [String] {
+        let all = store.all + selection.filter { !store.all.contains($0) }
+        return all.filter { first.contains($0) } + all.filter { !first.contains($0) }
+    }
 
     var body: some View {
         WrapLayout(spacing: 8) {

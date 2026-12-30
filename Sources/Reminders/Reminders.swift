@@ -84,6 +84,8 @@ final class AppState {
     var lifePath: [LifeStop] = []
     /// The Workbook's tab. nil shows everything.
     var workbookArea: String?
+    /// The area Log is showing. nil shows every entry.
+    var logArea: String?
 
     /// Goes to an area's page, or to the whole life.
     func openLife(_ area: String?) {
@@ -99,6 +101,11 @@ final class AppState {
     func openWorkbook(_ area: String?) {
         workbookArea = area
         section = .workbook
+    }
+
+    func openLog(_ area: String?) {
+        logArea = area
+        section = .log
     }
 }
 

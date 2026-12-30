@@ -11,6 +11,7 @@ struct CloseView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
+    @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
 
     @State private var carried: Carried? = nil
     @State private var areas: [String] = []
@@ -44,7 +45,7 @@ struct CloseView: View {
                                 }
                             }
                         }
-                        question("What did it touch?") { AreaPicker(selection: $areas) }
+                        question("What did it touch?") { AreaPicker(selection: $areas, first: seasonAreas) }
                         question("What gave you energy?") {
                             AnswerField(text: $gave, dictation: dictation, compact: true)
                         }
@@ -75,6 +76,11 @@ struct CloseView: View {
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 560)
         #endif
+    }
+
+    /// The areas of the season the entry belongs to come first.
+    private var seasonAreas: [String] {
+        seasons.first { $0.startedAt <= entry.date && ($0.endedAt ?? .distantFuture) >= entry.date }?.areas ?? []
     }
 
     private var topBar: some View {

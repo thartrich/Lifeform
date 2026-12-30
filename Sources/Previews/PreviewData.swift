@@ -52,6 +52,8 @@ enum PreviewData {
         let season = Season(name: "Work that means something", roughEnd: "March or April",
                             commitment: "Write before email, one morning a week.",
                             smallest: "One paragraph", servesPrincipleID: "all-in")
+        season.areas = ["Work", "Impact"]
+        season.resting = ["Recreation"]
         season.changes = [FormChange(date: calendar.date(byAdding: .day, value: -6, to: Date())!,
                                      from: "Write before email, two mornings a week.",
                                      to: "Write before email, one morning a week.",

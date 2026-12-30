@@ -73,6 +73,8 @@ struct SeasonView: View {
             }
             .card()
 
+            seasonAreas(season)
+
             HStack(spacing: 10) {
                 if !season.commitment.isEmpty {
                     Button("Change its form") { editing = .form }.buttonStyle(.outline)
@@ -110,6 +112,55 @@ struct SeasonView: View {
                     Text("It stays below, with everything you wrote. You can begin the next one whenever you like.")
                 }
         }
+    }
+
+    /// What the commitment is for and what rests. Each opens the area's page.
+    @ViewBuilder
+    private func seasonAreas(_ season: Season) -> some View {
+        if season.areas.isEmpty {
+            Button("Choose the parts of life it's for") { editing = .edit }
+                .buttonStyle(.plain)
+                .font(.lfCallout)
+                .foregroundStyle(Theme.tealLabel)
+        } else {
+            areaRows("It's for", season.areas) { area in
+                let line = LifeLines.shared.line(for: area).trimmed
+                return line.isEmpty ? "Open for now" : line
+            }
+        }
+        if !season.resting.isEmpty {
+            areaRows("Resting for now", season.resting, isHollow: true) { _ in "Back when you say" }
+        }
+    }
+
+    private func areaRows(_ title: String, _ areas: [String], isHollow: Bool = false,
+                          detail: @escaping (String) -> String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).eyebrow()
+            CardGroup {
+                ForEach(areas, id: \.self) { area in
+                    Button { AppState.shared.openLife(area) } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                AreaName(area: area, isHollow: isHollow)
+                                Text(detail(area))
+                                    .font(.lfCallout)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.leading, 21)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
+                        }
+                        .foregroundStyle(Theme.ink)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.top, 4)
     }
 
     private func fact(_ label: String, _ value: String) -> some View {
@@ -152,7 +203,10 @@ struct SeasonView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(season.title).font(.lfTitle3)
                     if !season.commitment.isEmpty { Text(season.commitment).font(.lfBody) }
-                    Text(season.span).font(.lfCaption).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Text(season.span).font(.lfCaption).foregroundStyle(.secondary)
+                        AreaDots(areas: season.areas)
+                    }
                 }
             }
         }
@@ -172,6 +226,13 @@ struct SeasonDraft {
     var motive = ""
     var smallest = ""
     var servesPrincipleID = ""
+    /// An area is one or the other, so choosing it here takes it from there.
+    var areas: [String] = [] {
+        didSet { if resting.contains(where: areas.contains) { resting.removeAll(where: areas.contains) } }
+    }
+    var resting: [String] = [] {
+        didSet { if areas.contains(where: resting.contains) { areas.removeAll(where: resting.contains) } }
+    }
 
     init() {}
 
@@ -182,6 +243,8 @@ struct SeasonDraft {
         motive = season.motive
         smallest = season.smallest
         servesPrincipleID = season.servesPrincipleID
+        areas = season.areas
+        resting = season.resting
     }
 
     var isEmpty: Bool { name.trimmed.isEmpty && commitment.trimmed.isEmpty }
@@ -193,6 +256,8 @@ struct SeasonDraft {
         season.motive = motive.trimmed
         season.smallest = smallest.trimmed
         season.servesPrincipleID = servesPrincipleID
+        season.areas = areas
+        season.resting = resting
     }
 
     func makeSeason() -> Season {
@@ -205,15 +270,30 @@ struct SeasonDraft {
 /// The questions behind a season. Used at the start and whenever it's edited.
 struct SeasonFields: View {
     @Binding var draft: SeasonDraft
+    /// Left out of the first setup, where there's enough to answer already.
+    var asksWhatRests = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             LineField(label: "What would you call this season?", prompt: "A few words", text: $draft.name)
             LineField(label: "Roughly when might it end?", prompt: "A month or two is precise enough", text: $draft.roughEnd)
             LineField(label: "What one thing will you commit to?", prompt: "In your own words", text: $draft.commitment)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Which parts of your life is it for?").font(.lfBodyMedium)
+                AreaPicker(selection: $draft.areas)
+            }
             LineField(label: "What makes you want this?", prompt: "For the doing of it, for what it brings, or both", text: $draft.motive)
             LineField(label: "What's the smallest version that still counts?", prompt: "For the hard days", text: $draft.smallest)
             ServesPicker(principleID: $draft.servesPrincipleID)
+            if asksWhatRests {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Is there a part that can rest for now?").font(.lfBodyMedium)
+                    AreaPicker(selection: $draft.resting)
+                    Text("Only until you say. Its page and everything in it stay.")
+                        .font(.lfCallout)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

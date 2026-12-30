@@ -9,6 +9,9 @@ struct AreaView: View {
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
 
+    @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
+    @Environment(\.modelContext) private var context
+
     @State private var lines = LifeLines.shared
     @State private var areas = AreaStore.shared
     /// Held from when the page opens, so nothing jumps while they type.
@@ -23,6 +26,7 @@ struct AreaView: View {
     }
 
     private var name: String { areas.name(of: area) }
+    private var season: Season? { seasons.first { $0.endedAt == nil } }
     private var touched: [Entry] { entries.filter { $0.areas.contains(area) } }
     private var kept: [WorkbookPage] { pages.filter { $0.keptAt != nil && $0.activity.area == area } }
 
@@ -41,6 +45,7 @@ struct AreaView: View {
                     }
                     line
                 }
+                if let season { thisSeason(season) }
                 if !touched.isEmpty { lately }
                 if !kept.isEmpty { workbook }
                 if !ideas.isEmpty { activities }
@@ -87,6 +92,44 @@ struct AreaView: View {
             .modifier(SoftFill())
     }
 
+    /// Nothing for an area that's neither chosen nor resting.
+    @ViewBuilder
+    private func thisSeason(_ season: Season) -> some View {
+        if season.areas.contains(area) {
+            section("This season") {
+                Button { AppState.shared.section = .season } label: {
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(season.commitment.isEmpty ? season.title : season.commitment)
+                                .font(.lfTitle3)
+                                .lineSpacing(3)
+                            Text(season.commitment.isEmpty ? season.span : season.title)
+                                .font(.lfCallout)
+                                .foregroundStyle(.secondary)
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(18)
+                    .modifier(SoftFill())
+                    .contentShape(RoundedRectangle(cornerRadius: 18))
+                }
+                .buttonStyle(.plain)
+            }
+        } else if season.resting.contains(area) {
+            section("This season") {
+                Text("Resting, because you chose to let it.").font(.lfBody)
+                Button("Bring it back") {
+                    season.resting.removeAll { $0 == area }
+                    try? context.save()
+                }
+                .buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
+        }
+    }
+
     private var lately: some View {
         section("Lately") {
             VStack(spacing: 0) {
@@ -102,6 +145,9 @@ struct AreaView: View {
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
             }
+            Button("See all in Log") { AppState.shared.openLog(area) }
+                .buttonStyle(.outline)
+                .padding(.top, 4)
         }
     }
 
