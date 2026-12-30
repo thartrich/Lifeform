@@ -276,6 +276,7 @@ struct TodayView: View {
                             : "It's on \(AreaStore.shared.names(of: note.areas)) whenever you want it.")
             }
             try? context.save()
+            Task { await Reminders.shared.reschedule() }
         }
     }
 

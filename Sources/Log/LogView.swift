@@ -38,6 +38,8 @@ struct LogView: View {
             .toolbar { LookBackSwitch() }
             #endif
             .navigationDestination(for: LogItem.self) { LogItemView(item: $0) }
+            // A thought's page leads to its workbook pages here, too.
+            .navigationDestination(for: LifeStop.self) { LifeStopView(stop: $0) }
         }
         .confirmationDialog("Delete this entry?", isPresented: isLettingGo, titleVisibility: .visible, presenting: letGo) { item in
             Button("Delete", role: .destructive) { delete(item) }

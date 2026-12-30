@@ -31,6 +31,18 @@ enum LifeStop: Hashable {
     case page(WorkbookPage)
 }
 
+struct LifeStopView: View {
+    let stop: LifeStop
+
+    var body: some View {
+        switch stop {
+        case .area(let area): AreaView(area: area).id(area)
+        case .log(let item): LogItemView(item: item)
+        case .page(let page): WorkbookPageView(page: page)
+        }
+    }
+}
+
 /// My designed life and the pages in it. On the Mac each area is a row of the
 /// sidebar. On iPhone the areas open from the list.
 struct LifeSection: View {
@@ -38,13 +50,7 @@ struct LifeSection: View {
 
     var body: some View {
         NavigationStack(path: $state.lifePath) {
-            root.navigationDestination(for: LifeStop.self) { stop in
-                switch stop {
-                case .area(let area): AreaView(area: area).id(area)
-                case .log(let item): LogItemView(item: item)
-                case .page(let page): WorkbookPageView(page: page)
-                }
-            }
+            root.navigationDestination(for: LifeStop.self) { LifeStopView(stop: $0) }
         }
     }
 

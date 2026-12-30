@@ -32,6 +32,7 @@ struct LifeformApp: App {
         Reminders.registerDefaults()
         Reminders.shared.container = container
         LifePlaces.shared.begin(with: container.mainContext)
+        SeasonPage.connect(container.mainContext)
     }
 
     var body: some Scene {

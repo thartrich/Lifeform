@@ -10,6 +10,7 @@ struct PracticeView: View {
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
     @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
+    @Query private var notes: [Note]
 
     private enum Stage: Hashable {
         case arrive
@@ -221,6 +222,9 @@ struct PracticeView: View {
                           answers: entryAnswers,
                           intention: intention.trimmingCharacters(in: .whitespacesAndNewlines),
                           durationSeconds: Int(Date().timeIntervalSince(startedAt)))
+        if !entry.intention.isEmpty {
+            entry.pageKey = notes.first { $0.isUnderway && $0.step == entry.intention }?.key ?? ""
+        }
         context.insert(entry)
         try? context.save()
         nextIntention = ""

@@ -33,6 +33,10 @@ final class Note {
     /// stays the same after a look elsewhere. Empty until one is picked.
     var pickedQuestion: String = ""
     var pickedQuote: String = ""
+    /// How a season, an activity or an evening remembers this page.
+    var key: String = ""
+    /// Made for a season's commitment, so it isn't something said on Today.
+    var isFromSeason: Bool = false
 
     init(_ text: String, createdAt: Date = Date()) {
         self.text = text
@@ -65,6 +69,7 @@ extension Note {
     func keepGoing() {
         if keptAt == nil { keptAt = Date() }
         if pageSince == nil { pageSince = Date() }
+        if key.isEmpty { key = UUID().uuidString }
         restingSince = nil
         finishedAt = nil
         passes = 0
@@ -90,6 +95,22 @@ extension Note {
         guard ask.isStep else { return }
         step = words
         askAt = again.date()
+    }
+
+    static let carriedQuestion = "Did you carry it?"
+
+    /// The evening's answer about a step that was carried. Changing it later
+    /// changes it here, and the day it asks again stays as it was.
+    func carried(_ words: String, on day: Date) {
+        var all = said
+        if let index = all.firstIndex(where: { $0.question == Self.carriedQuestion && $0.date == day }) {
+            all[index].text = words
+        } else {
+            all.append(Said(date: day, ask: .how, question: Self.carriedQuestion, text: words, quote: step.isEmpty ? nil : step))
+            pickedQuestion = ""
+            pickedQuote = ""
+        }
+        said = all
     }
 
     /// Ready to come back on Today. After three passes it stays on its page.
@@ -128,7 +149,7 @@ enum LogItem: Hashable, Identifiable {
 
     /// Newest first. A note that's still waiting on Today isn't in the Log yet.
     static func all(_ entries: [Entry], _ notes: [Note]) -> [LogItem] {
-        let kept = notes.filter { $0.keptAt != nil }
+        let kept = notes.filter { $0.keptAt != nil && !$0.isFromSeason }
         return (entries.map(LogItem.entry) + kept.map(LogItem.note)).sorted { $0.date > $1.date }
     }
 }

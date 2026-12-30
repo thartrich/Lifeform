@@ -29,7 +29,12 @@ struct AreaView: View {
     private var name: String { areas.name(of: area) }
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     private var touched: [LogItem] { LogItem.all(entries, notes.filter { !$0.isUnderway && !$0.isResting }).filter { $0.areas.contains(area) } }
-    private var underway: [Note] { notes.filter { $0.isUnderway && $0.areas.contains(area) } }
+    /// The commitment's page, which This season already shows.
+    private var promise: Note? {
+        guard let season, season.areas.contains(area) else { return nil }
+        return SeasonPage.page(of: season, in: notes)
+    }
+    private var underway: [Note] { notes.filter { $0.isUnderway && $0.areas.contains(area) && $0.key != promise?.key } }
     private var resting: [Note] { notes.filter { $0.isResting && $0.areas.contains(area) } }
     private var kept: [WorkbookPage] { pages.filter { $0.keptAt != nil && $0.activity.area == area } }
 
@@ -104,24 +109,12 @@ struct AreaView: View {
     private func thisSeason(_ season: Season) -> some View {
         if season.areas.contains(area) {
             section("This season") {
-                Button { AppState.shared.section = .season } label: {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(season.commitment.isEmpty ? season.title : season.commitment)
-                                .font(.lfTitle3)
-                                .lineSpacing(3)
-                            Text(season.commitment.isEmpty ? season.span : season.title)
-                                .font(.lfCallout)
-                                .foregroundStyle(.secondary)
-                        }
-                        .multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
+                Group {
+                    if let promise {
+                        NavigationLink(value: LifeStop.log(.note(promise))) { seasonCard(season, step: promise.step) }
+                    } else {
+                        Button { AppState.shared.section = .season } label: { seasonCard(season, step: "") }
                     }
-                    .foregroundStyle(Theme.ink)
-                    .padding(18)
-                    .modifier(SoftFill())
-                    .contentShape(RoundedRectangle(cornerRadius: 18))
                 }
                 .buttonStyle(.plain)
             }
@@ -135,6 +128,27 @@ struct AreaView: View {
                 .buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
+    }
+
+    private func seasonCard(_ season: Season, step: String) -> some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(season.commitment.isEmpty ? season.title : season.commitment)
+                    .font(.lfTitle3)
+                    .lineSpacing(3)
+                Text(season.commitment.isEmpty ? season.span : season.title)
+                    .font(.lfCallout)
+                    .foregroundStyle(.secondary)
+                if !step.isEmpty { Text("Next: \(step)").font(.lfCallout).foregroundStyle(.secondary) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(18)
+        .modifier(SoftFill())
+        .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 
     private func pages(_ title: String, _ notes: [Note]) -> some View {

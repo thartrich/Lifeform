@@ -563,10 +563,10 @@ struct WelcomeQuestions: View {
         if mode == .setup, let openSeason {
             if !draft.isEmpty { draft.apply(to: openSeason) }
         } else if !draft.isEmpty {
-            for season in seasons where season.endedAt == nil { season.endedAt = Date() }
+            for season in seasons where season.endedAt == nil { SeasonPage.close(season, context) }
             context.insert(draft.makeSeason())
         }
-        try? context.save()
+        SeasonPage.connect(context)
         savedFrequency = frequency
         onboarded = true
         dismiss()

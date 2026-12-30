@@ -106,7 +106,7 @@ struct QuestionCard: View {
                 .accessibilityAddTraits(.isHeader)
             AnswerField(text: $note.draft, dictation: dictation, compact: true)
                 .id(said.count)
-            if ask.isStep { when }
+            if ask.isStep { AskAgainPicker(selection: $again) }
             buttons
         }
     }
@@ -152,19 +152,6 @@ struct QuestionCard: View {
         }
     }
 
-    private var when: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Ask me about it").font(.lfCallout).foregroundStyle(.secondary)
-            WrapLayout(spacing: 8) {
-                ForEach(AskAgain.allCases) { choice in
-                    Button(choice.title) { again = choice }
-                        .buttonStyle(ChipStyle(isOn: again == choice))
-                        .accessibilityAddTraits(again == choice ? .isSelected : [])
-                }
-            }
-        }
-    }
-
     private var buttons: some View {
         WrapLayout(spacing: 10) {
             Button(ask.isStep ? "Keep this step" : "Next", action: next)
@@ -201,6 +188,24 @@ struct QuestionCard: View {
         if answered == 0, note.isReady() { note.pass() }
         try? context.save()
         done(needsCare)
+    }
+}
+
+/// When Today brings a step back.
+struct AskAgainPicker: View {
+    @Binding var selection: AskAgain
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Ask me about it").font(.lfCallout).foregroundStyle(.secondary)
+            WrapLayout(spacing: 8) {
+                ForEach(AskAgain.allCases) { choice in
+                    Button(choice.title) { selection = choice }
+                        .buttonStyle(ChipStyle(isOn: selection == choice))
+                        .accessibilityAddTraits(selection == choice ? .isSelected : [])
+                }
+            }
+        }
     }
 }
 

@@ -7,6 +7,8 @@ struct ActivityStart: Identifiable {
     var page: WorkbookPage?
     /// Words brought from Today, already on the board.
     var firstCard = ""
+    /// The page it was opened from. Its small step goes back there.
+    var note: Note?
     /// Called once those words are on a saved page.
     var taken: () -> Void = {}
 
@@ -20,6 +22,7 @@ struct ActivityView: View {
     let activity: Activity
     private let firstCard: String
     private let taken: () -> Void
+    private let from: Note?
 
     private enum Stage: Hashable {
         case start
@@ -39,6 +42,7 @@ struct ActivityView: View {
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
+    @Query private var notes: [Note]
 
     /// nil until there's something to keep.
     @State private var page: WorkbookPage?
@@ -47,6 +51,7 @@ struct ActivityView: View {
     @State private var blankItems: [PageItem] = []
     @State private var blankAnswers: [PageAnswer] = []
     @State private var smallTry = ""
+    @State private var again: AskAgain = .week
     @State private var lifeLine = ""
     @State private var selected: String?
     @State private var isHolding = false
@@ -64,6 +69,7 @@ struct ActivityView: View {
         activity = start.activity
         firstCard = start.firstCard
         taken = start.taken
+        from = start.note
         isWritten = start.page.map { !$0.hasBoard } ?? false
         beginsNew = start.page == nil
         _page = State(initialValue: start.page)
@@ -71,6 +77,12 @@ struct ActivityView: View {
     }
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
+    /// Where its small step goes, for one that began on a page.
+    private var home: Note? {
+        if let from { return from }
+        guard let key = page?.noteKey, !key.isEmpty else { return nil }
+        return notes.first { $0.isPage && $0.key == key }
+    }
 
     /// The page before this one, to look at beside it.
     private var lastTime: WorkbookPage? {
@@ -147,6 +159,13 @@ struct ActivityView: View {
                     said(reading.words, note: reading.note)
                 }
                 AnswerField(text: $smallTry, dictation: dictation)
+                if let home, home.step != smallTry.trimmed {
+                    Text("It becomes the next small step for “\(home.text)”")
+                        .font(.lfCallout)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(3)
+                    AskAgainPicker(selection: $again)
+                }
             }
         case .line:
             VStack(alignment: .leading, spacing: 20) {
@@ -476,7 +495,11 @@ struct ActivityView: View {
         }
         if let area = activity.area { lifeLine = LifeLines.shared.line(for: area) }
         isReady = true
-        if page == nil, !firstCard.trimmed.isEmpty {
+        if page == nil, from != nil, !firstCard.trimmed.isEmpty {
+            // It's still on its page, so nothing is begun until they do something here.
+            add(firstCard.trimmed)
+            blankItems = items
+        } else if page == nil, !firstCard.trimmed.isEmpty {
             add(firstCard.trimmed)
             write()
             try? context.save()
@@ -499,6 +522,7 @@ struct ActivityView: View {
         if page == nil {
             guard items != blankItems || answers != blankAnswers || !smallTry.trimmed.isEmpty else { return }
             let new = WorkbookPage(activity: activity)
+            new.noteKey = from?.key ?? ""
             context.insert(new)
             page = new
         }
@@ -527,6 +551,9 @@ struct ActivityView: View {
         write()
         keepLine()
         if let page, page.keptAt == nil { page.keptAt = Date() }
+        if let home, !smallTry.trimmed.isEmpty, home.step != smallTry.trimmed {
+            home.answer(smallTry.trimmed, to: .step, question: activity.smallTryQuestion, again: again)
+        }
         if carrying { nextIntention = smallTry.trimmed }
         try? context.save()
         if page != nil { Reminders.shared.markHere() }

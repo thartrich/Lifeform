@@ -32,6 +32,8 @@ enum SettingsKey {
     static let lastSetAt = "lastSetAt"
     static let lastNudgeAt = "lastNudgeAt"
     static let openIntention = "openIntention"
+    /// When each page's step was last planned for a notification.
+    static let toldPages = "toldPages"
 }
 
 extension Notification.Name {
@@ -241,16 +243,59 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let kinds: [ReminderPlan.Kind] = [.set, .carry, .close, .quiet]
         let pending = await center.pendingNotificationRequests().map(\.identifier)
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { id in
-            kinds.contains { id.hasPrefix($0.rawValue + "-") }
+            id.hasPrefix(Self.pagePrefix) || kinds.contains { id.hasPrefix($0.rawValue + "-") }
         })
         let plan = currentPlan
-        for note in plan.regular + [plan.quiet].compactMap({ $0 }) where note.date > Date() {
+        let regular = plan.regular
+        let carried = carriedPages(in: regular)
+        for (index, note) in (regular + [plan.quiet].compactMap { $0 }).enumerated() where note.date > Date() {
+            let page = carried[index]
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: note.date)
-            let request = UNNotificationRequest(identifier: note.kind.rawValue + "-" + Self.dayKey(note.date),
-                                                content: content(for: note),
+            let request = UNNotificationRequest(identifier: (page == nil ? note.kind.rawValue + "-" : Self.pagePrefix) + Self.dayKey(note.date),
+                                                content: page.map { content(for: $0) } ?? content(for: note),
                                                 trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
             try? await center.add(request)
         }
+    }
+
+    // MARK: Something to pick up
+
+    private static let pagePrefix = "page-"
+
+    /// Pages with a day to be asked about, soonest first.
+    private var waitingPages: [Note] {
+        let all = (try? container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
+        return all.filter { $0.isUnderway && $0.passes < 3 && $0.askAt != nil && !$0.key.isEmpty && !Care.isNeeded(for: $0.step) }
+            .sorted { ($0.askAt ?? .distantFuture) < ($1.askAt ?? .distantFuture) }
+    }
+
+    private static func tellID(_ note: Note) -> String { "\(note.key) \(Int(note.askAt?.timeIntervalSince1970 ?? 0))" }
+
+    /// The page each planned note carries instead of its usual words, by its
+    /// place in the plan.
+    private func carriedPages(in notes: [ReminderPlan.Note]) -> [Int: Note] {
+        let pages = waitingPages
+        let told = defaults.dictionary(forKey: SettingsKey.toldPages) as? [String: Date] ?? [:]
+        let plan = PagePlan.carry(pages.compactMap { page in page.askAt.map { PagePlan.Page(id: Self.tellID(page), day: $0) } },
+                                  in: notes, told: told)
+        // Only what's still waiting is remembered.
+        var next = told.filter { entry in entry.value <= Date() && pages.contains { Self.tellID($0) == entry.key } }
+        for (index, page) in plan { next[page.id] = notes[index].date }
+        defaults.set(next, forKey: SettingsKey.toldPages)
+        return plan.compactMapValues { found in pages.first { Self.tellID($0) == found.id } }
+    }
+
+    private func content(for page: Note) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.sound = .default
+        if defaults.bool(forKey: SettingsKey.showsWords), !page.step.trimmed.isEmpty {
+            content.title = page.step.trimmed
+            content.body = Ask.how.questions[0]
+        } else {
+            content.title = "Lifeform"
+            content.body = "Something of yours is ready to pick up."
+        }
+        return content
     }
 
     private var currentPlan: ReminderPlan {
@@ -348,8 +393,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         if defaults.bool(forKey: SettingsKey.unlockOpensPractice) {
             open(.practice)
         } else {
-            let request = UNNotificationRequest(identifier: "unlock-" + Self.dayKey(Date()),
-                                                content: content(for: .init(kind: .set, date: Date())),
+            // This is the Mac's note for the day, so a page can take its place.
+            let page = carriedPages(in: [.init(kind: .set, date: Date().addingTimeInterval(1))])[0]
+            let request = UNNotificationRequest(identifier: (page == nil ? "unlock-" : Self.pagePrefix) + Self.dayKey(Date()),
+                                                content: page.map { content(for: $0) } ?? content(for: .init(kind: .set, date: Date())),
                                                 trigger: nil)
             try? await center.add(request)
         }
@@ -371,6 +418,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Goes where a tapped notification points.
     private func answer(_ id: String) {
         switch id.split(separator: "-").first.map(String.init) {
+        case "page":
+            // Straight to the question, unless they're in the middle of something.
+            if AppState.shared.asking == nil { AppState.shared.asking = waitingPages.first { $0.isReady() }?.persistentModelID }
+            AppState.shared.section = .today
+            showWindow()
         case ReminderPlan.Kind.close.rawValue:
             open(.close)
         case ReminderPlan.Kind.quiet.rawValue:

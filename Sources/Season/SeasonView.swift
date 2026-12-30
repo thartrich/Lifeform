@@ -5,6 +5,7 @@ import SwiftUI
 struct SeasonView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
+    @Query private var notes: [Note]
     @AppStorage(SettingsKey.values) private var values = ""
 
     @State private var editing: SeasonSheet?
@@ -70,6 +71,7 @@ struct SeasonView: View {
                 if !season.motive.isEmpty { fact("Why I want it", season.motive) }
                 if let serves { fact("Serves", serves.title) }
                 if !season.smallest.isEmpty { fact("Still counts", season.smallest) }
+                if let page = SeasonPage.page(of: season, in: notes) { pageLink(page) }
             }
             .card()
 
@@ -105,13 +107,34 @@ struct SeasonView: View {
                 .foregroundStyle(Theme.tealLabel)
                 .confirmationDialog("Close this season?", isPresented: $confirmEnd, titleVisibility: .visible) {
                     Button("Close it") {
-                        season.endedAt = Date()
-                        try? context.save()
+                        SeasonPage.close(season, context)
                     }
                 } message: {
                     Text("It stays below, with everything you wrote. You can begin the next one whenever you like.")
                 }
         }
+    }
+
+    /// The commitment's own page, with its next small step.
+    private func pageLink(_ page: Note) -> some View {
+        Button { AppState.shared.openPage(page) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Next small step").foregroundStyle(.secondary)
+                    Text(page.step.isEmpty ? "Not yet. Pick it up on its page" : page.step)
+                        .fontWeight(.medium)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
+            }
+            .font(.lfCallout)
+            .foregroundStyle(Theme.ink)
+            .padding(.top, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the commitment's page")
     }
 
     /// What the commitment is for and what rests. Each opens the area's page.
@@ -313,7 +336,7 @@ struct SeasonEditor: View {
     var body: some View {
         EditorSheet(title: season == nil ? "New season" : "Season", canSave: !draft.isEmpty) {
             if let season { draft.apply(to: season) } else { context.insert(draft.makeSeason()) }
-            try? context.save()
+            SeasonPage.connect(context)
         } content: {
             SeasonFields(draft: $draft)
         }
@@ -339,7 +362,7 @@ struct FormChangeView: View {
         EditorSheet(title: "Change its form", canSave: !form.trimmed.isEmpty) {
             season.changes.append(FormChange(date: Date(), from: season.commitment, to: form.trimmed, reason: reason.trimmed))
             season.commitment = form.trimmed
-            try? context.save()
+            SeasonPage.connect(context)
             saved()
         } content: {
             VStack(alignment: .leading, spacing: 24) {

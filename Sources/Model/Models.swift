@@ -26,6 +26,8 @@ final class Entry {
     var drained: String = ""
     /// The life areas this time touched, by name. A record, never a rating.
     var areas: [String] = []
+    /// The page the intention came from, when it was a small step.
+    var pageKey: String = ""
 
     var isClosed: Bool { closedAt != nil }
     var carried: Carried? {
@@ -64,6 +66,9 @@ final class Season {
     var servesPrincipleID: String = ""
     var changes: [FormChange] = []
     var endedAt: Date?
+    /// The page the commitment lives on, and since when.
+    var pageKey: String = ""
+    var pageFrom: Date?
     /// One area on each line. Plain text, so seasons saved before areas
     /// arrived open just as they were.
     private var areasRaw: String = ""
@@ -113,6 +118,8 @@ final class WorkbookPage {
     var smallTry: String = ""
     /// When the person chose to keep it. Until then it waits to be picked up.
     var keptAt: Date?
+    /// The page it was started from. Its small step goes back there.
+    var noteKey: String = ""
 
     var activity: Activity { Activity.known(activityRaw) }
 

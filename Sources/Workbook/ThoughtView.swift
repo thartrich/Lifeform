@@ -8,10 +8,20 @@ struct ThoughtView: View {
 
     @Environment(\.modelContext) private var context
     @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
+    @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
+    @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var workbook: [WorkbookPage]
     @State private var isAsking = false
+    @State private var isPromising = false
+    @State private var isChanging = false
+    @State private var opened: ActivityStart?
     @State private var showsCare = false
     @State private var isFinishing = false
     @State private var removing: Said?
+
+    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    /// The open season, when this is its commitment.
+    private var promise: Season? { season.flatMap { !note.key.isEmpty && $0.pageKey == note.key ? $0 : nil } }
+    private var worked: [WorkbookPage] { workbook.filter { !note.key.isEmpty && $0.noteKey == note.key && $0.keptAt != nil } }
 
     var body: some View {
         ScrollView {
@@ -32,8 +42,11 @@ struct ThoughtView: View {
                 } else if note.isUnderway {
                     step
                 }
-                if !note.said.isEmpty { story }
-                about
+                if let promise { commitment(promise) }
+                if !worked.isEmpty { pages }
+                if !moments.isEmpty { story }
+                // A commitment's areas are chosen with its season.
+                if !note.isFromSeason { about }
                 next
             }
             .column()
@@ -45,6 +58,9 @@ struct ThoughtView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .sheet(isPresented: $isPromising) { PromiseView(note: note, season: season) }
+        .sheet(isPresented: $isChanging) { if let promise { FormChangeView(season: promise) } }
+        .sheet(item: $opened) { ActivityView(start: $0) }
         .sheet(isPresented: $isFinishing) { FinishView(note: note) }
         .confirmationDialog("Remove this answer?", isPresented: isRemoving, titleVisibility: .visible, presenting: removing) { answer in
             Button("Remove", role: .destructive) { remove(answer) }
@@ -99,15 +115,90 @@ struct ThoughtView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What you've said").eyebrow()
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(note.said.reversed()) { answer in
-                    line(answer.date, answer.asked, answer.text)
+                ForEach(moments) { moment in
+                    line(moment.date, moment.title, moment.words)
                         .contextMenu {
-                            Button("Remove…", systemImage: "trash", role: .destructive) { removing = answer }
+                            if let answer = moment.answer {
+                                Button("Remove…", systemImage: "trash", role: .destructive) { removing = answer }
+                            }
                         }
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
                 line(note.createdAt, "Your first words", note.text)
             }
+        }
+    }
+
+    private struct Moment: Identifiable {
+        let id: String
+        let date: Date
+        let title: String
+        let words: String
+        var answer: Said?
+    }
+
+    /// Answers, and the forms the commitment has taken since it was this page.
+    private var moments: [Moment] {
+        let answers = note.said.map { Moment(id: $0.id.uuidString, date: $0.date, title: $0.asked, words: $0.text, answer: $0) }
+        let promised = seasons.filter { !note.key.isEmpty && $0.pageKey == note.key }
+        let changes = promised.flatMap { season in
+            season.changes.filter { $0.date > (season.pageFrom ?? season.startedAt) }.map { change in
+                Moment(id: "form \(change.date.timeIntervalSince1970)", date: change.date, title: "The commitment's new form", words: change.to)
+            }
+        }
+        return (answers + changes).sorted { $0.date > $1.date }
+    }
+
+    // MARK: The commitment and the workbook
+
+    private func commitment(_ season: Season) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("This season's commitment").eyebrow()
+            Text(season.commitment).font(.lfTitle3).lineSpacing(3).textSelection(.enabled)
+            if !season.motive.isEmpty { Quoted(words: season.motive, note: "Why I want it") }
+            if !season.smallest.isEmpty { Quoted(words: season.smallest, note: "Still counts") }
+            WrapLayout(spacing: 10) {
+                Button("Change its form") { isChanging = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                Button("See the season") { AppState.shared.section = .season }.buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
+        }
+    }
+
+    private var pages: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("From your workbook").eyebrow()
+            ForEach(worked) { page in
+                NavigationLink(value: LifeStop.page(page)) { PageCard(page: page) }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// What fits its part of life first, then the rest by what they're for.
+    private var activityMenu: some View {
+        let close = Activity.offered.filter { activity in
+            guard let area = activity.area else { return false }
+            return note.areas.contains(area)
+        }
+        let others = Activity.offered.filter { !close.contains($0) }
+        return Menu {
+            if !close.isEmpty {
+                Section("Made for \(AreaStore.shared.names(of: note.areas))") { ForEach(close) { choice($0) } }
+            }
+            ForEach(Activity.Need.allCases) { need in
+                let found = others.filter { $0.need == need }
+                if !found.isEmpty { Section(need.rawValue) { ForEach(found) { choice($0) } } }
+            }
+        } label: {
+            rowLabel("Work on it in an activity", "Its small step comes back here", symbol: "chevron.up.chevron.down")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+    }
+
+    private func choice(_ activity: Activity) -> some View {
+        Button(activity.title, systemImage: activity.symbol) {
+            opened = ActivityStart(activity: activity, firstCard: note.step.isEmpty ? note.text : note.step, note: note)
         }
     }
 
@@ -157,6 +248,10 @@ struct ThoughtView: View {
             Text("Where it could go").eyebrow()
             CardGroup {
                 if note.isUnderway {
+                    activityMenu
+                    if promise == nil {
+                        row("Make it this season's commitment", "Filled in from what you've said") { isPromising = true }
+                    }
                     row("Let it rest", "It stays here, and Today won't bring it up") {
                         note.restingSince = Date()
                         isAsking = false
@@ -165,7 +260,7 @@ struct ThoughtView: View {
                 } else {
                     row("Pick it up again", "Back under way, with everything you've said") { note.keepGoing() }
                 }
-                if note.said.isEmpty {
+                if note.said.isEmpty, promise == nil, !note.isFromSeason {
                     row("Keep it as just a note", "In your Log, with no questions") { note.stopBeingPage() }
                 }
             }
@@ -176,20 +271,25 @@ struct ThoughtView: View {
         Button {
             withAnimation { action() }
             try? context.save()
+            Task { await Reminders.shared.reschedule() }
         } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.lfBodyMedium)
-                    Text(detail).font(.lfCallout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            rowLabel(title, detail)
         }
         .buttonStyle(.plain)
+    }
+
+    private func rowLabel(_ title: String, _ detail: String, symbol: String = "chevron.right") -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.lfBodyMedium)
+                Text(detail).font(.lfCallout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: symbol).font(.lfCaption).foregroundStyle(.secondary)
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 }
 
@@ -207,6 +307,7 @@ private struct FinishView: View {
             note.askAt = nil
             note.finishedAt = Date()
             try? context.save()
+            Task { await Reminders.shared.reschedule() }
         } content: {
             VStack(alignment: .leading, spacing: 24) {
                 Text(note.text).font(.lfTitle3).lineSpacing(3)

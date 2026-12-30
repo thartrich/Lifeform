@@ -12,6 +12,7 @@ struct CloseView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
+    @Query private var notes: [Note]
 
     @State private var carried: Carried? = nil
     @State private var areas: [String] = []
@@ -119,6 +120,10 @@ struct CloseView: View {
         entry.gave = gave.trimmed
         entry.drained = drained.trimmed
         if entry.closedAt == nil { entry.closedAt = Date() }
+        // A step that was carried hears how it went.
+        if let carried, !entry.pageKey.isEmpty {
+            notes.first { $0.isPage && $0.key == entry.pageKey }?.carried(carried.title, on: entry.date)
+        }
         try? context.save()
         if !isPast { Reminders.shared.markClosed() }
         dismiss()
