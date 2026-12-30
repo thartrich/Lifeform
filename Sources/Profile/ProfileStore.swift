@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
-import ImageIO
 import Observation
-import UniformTypeIdentifiers
 
 /// Who the person is, in their own words. There's no account and no sign-in:
 /// it's kept with the app on this device. It holds only what bears on living
@@ -14,11 +12,12 @@ final class ProfileStore {
     private static let nameKey = "profileName"
     private static let aboutKey = "profileAbout"
     private static let fullLifeKey = "profileFullLife"
+    private static let cropKey = "profilePhotoCrop"
 
     private(set) var name: String
     private(set) var about: String
     private(set) var fullLife: String
-    private(set) var photo: CGImage?
+    private(set) var photo: ProfilePicture?
 
     var isEmpty: Bool { name.isEmpty && about.isEmpty && fullLife.isEmpty && photo == nil }
 
@@ -27,7 +26,10 @@ final class ProfileStore {
         name = defaults.string(forKey: Self.nameKey) ?? ""
         about = defaults.string(forKey: Self.aboutKey) ?? ""
         fullLife = defaults.string(forKey: Self.fullLifeKey) ?? ""
-        photo = (try? Data(contentsOf: Self.photoURL)).flatMap(ProfilePhoto.shrink)
+        if let image = Self.read(Self.photoURL, side: ProfilePhoto.circleSide) {
+            let crop = defaults.data(forKey: Self.cropKey).flatMap { try? JSONDecoder().decode(PhotoCrop.self, from: $0) }
+            photo = ProfilePicture(image: image, crop: crop ?? PhotoCrop())
+        }
     }
 
     func save(_ draft: ProfileDraft) {
@@ -38,7 +40,7 @@ final class ProfileStore {
         defaults.set(name, forKey: Self.nameKey)
         defaults.set(about, forKey: Self.aboutKey)
         defaults.set(fullLife, forKey: Self.fullLifeKey)
-        if photo !== draft.photo {
+        if photo?.image !== draft.photo?.image {
             photo = draft.photo
             writePhoto()
         }
@@ -48,17 +50,31 @@ final class ProfileStore {
     /// and seasons live elsewhere and stay.
     func remove() { save(ProfileDraft()) }
 
-    private static var photoURL: URL {
-        URL.applicationSupportDirectory.appending(path: "Profile/photo.jpg")
+    /// The whole photo behind the circle, to place it again.
+    func loadSource() -> CGImage? { Self.read(Self.sourceURL, side: ProfilePhoto.sourceSide) }
+
+    private static var folder: URL { URL.applicationSupportDirectory.appending(path: "Profile") }
+    private static var photoURL: URL { folder.appending(path: "photo.jpg") }
+    private static var sourceURL: URL { folder.appending(path: "original.jpg") }
+
+    private static func read(_ url: URL, side: Int) -> CGImage? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return ProfilePhoto.open(data, side: side)
     }
 
     private func writePhoto() {
-        let url = Self.photoURL
-        guard let photo, let data = ProfilePhoto.jpeg(photo) else {
+        write(photo?.image, to: Self.photoURL)
+        write(photo?.source, to: Self.sourceURL)
+        let crop = photo.flatMap { try? JSONEncoder().encode($0.crop) }
+        UserDefaults.standard.set(crop, forKey: Self.cropKey)
+    }
+
+    private func write(_ image: CGImage?, to url: URL) {
+        guard let image, let data = ProfilePhoto.jpeg(image) else {
             try? FileManager.default.removeItem(at: url)
             return
         }
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
     }
 }
@@ -68,7 +84,7 @@ struct ProfileDraft {
     var name = ""
     var about = ""
     var fullLife = ""
-    var photo: CGImage?
+    var photo: ProfilePicture?
 
     init() {}
 
@@ -77,27 +93,5 @@ struct ProfileDraft {
         about = store.about
         fullLife = store.fullLife
         photo = store.photo
-    }
-}
-
-/// Makes a small copy of a chosen photo. The copy is only the picture: where
-/// and when it was taken is left behind.
-enum ProfilePhoto {
-    static func shrink(_ data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 640,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-    }
-
-    static func jpeg(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil)
-        else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }

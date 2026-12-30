@@ -144,7 +144,7 @@ struct RootView: View {
         return HStack(spacing: 8) {
             Button { showsProfile = true } label: {
                 HStack(spacing: 10) {
-                    Avatar(name: profile.name, photo: profile.photo)
+                    Avatar(name: profile.name, photo: profile.photo?.image)
                     Text(profile.isEmpty ? "Create profile" : (profile.name.isEmpty ? "Profile" : profile.name))
                         .lineLimit(1)
                         .foregroundStyle(Theme.ink)

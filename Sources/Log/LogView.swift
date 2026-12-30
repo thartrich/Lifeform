@@ -5,37 +5,86 @@ import SwiftUI
 struct LogView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
+    @State private var letGo: Entry?
 
     var body: some View {
         NavigationStack {
             Group {
-                if entries.isEmpty {
-                    ContentUnavailableView("Nothing here yet",
-                                           systemImage: "sunrise",
-                                           description: Text("Your first practice will appear here."))
-                } else {
-                    List {
-                        ForEach(entries) { entry in
-                            NavigationLink(value: entry) {
-                                EntryRow(entry: entry)
-                            }
-                            .listRowBackground(Color.clear)
-                        }
-                        .onDelete { offsets in
-                            for index in offsets { context.delete(entries[index]) }
-                            try? context.save()
-                        }
-                    }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .scrollEdgeEffectStyle(.soft, for: .top)
-                }
+                if entries.isEmpty { empty } else { list }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Paper())
             .navigationTitle("Log")
             .navigationDestination(for: Entry.self) { EntryDetailView(entry: $0) }
         }
+        .confirmationDialog("Delete this entry?", isPresented: isLettingGo, titleVisibility: .visible, presenting: letGo) { entry in
+            Button("Delete", role: .destructive) { delete(entry) }
+        } message: { _ in
+            Text("What you wrote that day will be gone.")
+        }
+    }
+
+    /// It scrolls, even with nothing in it. Without a scroll view underneath,
+    /// the Mac fills the top bar with plain white, whatever the style.
+    private var empty: some View {
+        ScrollView {
+            ContentUnavailableView("Nothing here yet",
+                                   systemImage: "sunrise",
+                                   description: Text("Your first practice will appear here."))
+                .containerRelativeFrame([.horizontal, .vertical])
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+
+    #if os(macOS)
+    /// The same plain scroll view as the other screens, so the top bar matches.
+    private var list: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(entries) { entry in
+                    NavigationLink(value: entry) {
+                        EntryRow(entry: entry)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Delete…", systemImage: "trash", role: .destructive) { letGo = entry }
+                    }
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                }
+            }
+            .column()
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+    #else
+    /// A list on iPhone, for swiping to delete.
+    private var list: some View {
+        List {
+            ForEach(entries) { entry in
+                NavigationLink(value: entry) { EntryRow(entry: entry) }
+                    .listRowBackground(Color.clear)
+            }
+            .onDelete { offsets in
+                for entry in offsets.map({ entries[$0] }) { delete(entry) }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+    #endif
+
+    private var isLettingGo: Binding<Bool> {
+        Binding { letGo != nil } set: { if !$0 { letGo = nil } }
+    }
+
+    private func delete(_ entry: Entry) {
+        context.delete(entry)
+        try? context.save()
     }
 }
 

@@ -40,7 +40,7 @@ struct TodayView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showsProfile = true } label: {
-                        Avatar(name: ProfileStore.shared.name, photo: ProfileStore.shared.photo, size: 34)
+                        Avatar(name: ProfileStore.shared.name, photo: ProfileStore.shared.photo?.image, size: 34)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(ProfileStore.shared.isEmpty ? "Create profile" : "Profile")
@@ -195,8 +195,24 @@ struct TodayView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button { principleSheet = .add } label: { addTile }
+                    .buttonStyle(.plain)
             }
         }
+    }
+
+    /// The last tile, outlined so the principles stay in front.
+    private var addTile: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PrincipleIcon(symbol: "plus")
+            Text("Add a principle")
+                .font(.lfBodyMedium)
+                .foregroundStyle(Theme.tealLabel)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.line, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 
     private func card(for principle: Principle, icon: String) -> some View {

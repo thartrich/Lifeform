@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
 
@@ -74,7 +73,7 @@ struct ProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(spacing: 14) {
-                    Avatar(name: profile.name, photo: profile.photo, size: 104)
+                    Avatar(name: profile.name, photo: profile.photo?.image, size: 104)
                     if !profile.name.isEmpty {
                         Text(profile.name).font(.lfDisplay).multilineTextAlignment(.center)
                     }
@@ -183,58 +182,5 @@ struct ProfileEditView: View {
                 dismiss()
             }
         })
-    }
-}
-
-/// The photo, with Apple's own picker. Lifeform only receives the one picture
-/// that's chosen and never sees the rest of the library.
-struct PhotoField: View {
-    let name: String
-    @Binding var photo: CGImage?
-
-    @State private var picked: PhotosPickerItem?
-    @State private var isLoading = false
-    @State private var failed = false
-
-    var body: some View {
-        HStack(spacing: 18) {
-            Avatar(name: name, photo: photo, size: 88)
-                .overlay { if isLoading { ProgressView() } }
-            VStack(alignment: .leading, spacing: 10) {
-                PhotosPicker(photo == nil ? "Choose a photo" : "Change photo", selection: $picked, matching: .images)
-                    .buttonStyle(OutlineButtonStyle(isSmall: true))
-                if photo != nil {
-                    Button("Remove photo") {
-                        photo = nil
-                        picked = nil
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.tealLabel)
-                }
-                if failed {
-                    Text("That photo couldn't be opened. Try another.")
-                        .font(.lfCaption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .onChange(of: picked) { _, item in
-            guard let item else { return }
-            Task { await load(item) }
-        }
-    }
-
-    @MainActor
-    private func load(_ item: PhotosPickerItem) async {
-        isLoading = true
-        failed = false
-        let data = try? await item.loadTransferable(type: Data.self)
-        // Another was chosen, or it was removed, while this one loaded.
-        guard item == picked else {
-            if picked == nil { isLoading = false }
-            return
-        }
-        isLoading = false
-        if let image = data.flatMap(ProfilePhoto.shrink) { photo = image } else { failed = true }
     }
 }
