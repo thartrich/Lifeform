@@ -100,7 +100,7 @@ struct ThoughtView: View {
             Text("What you've said").eyebrow()
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(note.said.reversed()) { answer in
-                    line(answer.date, answer.question, answer.text)
+                    line(answer.date, answer.asked, answer.text)
                         .contextMenu {
                             Button("Remove…", systemImage: "trash", role: .destructive) { removing = answer }
                         }
@@ -129,6 +129,9 @@ struct ThoughtView: View {
 
     private func remove(_ answer: Said) {
         note.said.removeAll { $0.id == answer.id }
+        // What comes next follows from what's left.
+        note.pickedQuestion = ""
+        note.pickedQuote = ""
         // The step goes with its answer, back to the one before it.
         if answer.ask.isStep, note.step == answer.text {
             note.step = note.said.last { $0.ask.isStep }?.text ?? ""

@@ -116,6 +116,15 @@ enum Placer {
         """
     }
 
+    /// Which question comes next. nil when it can't tell, and then they come
+    /// in their set order.
+    @MainActor
+    static func next(about first: String, answer: String, questions: [String]) async -> NextQuestion? {
+        let prompt = NextQuestion.prompt(about: first, answer: answer, questions: questions)
+        guard let reply = try? await ask(prompt, as: NextQuestion.instructions) else { return nil }
+        return NextQuestion.read(reply, answer: answer, questions: questions.count)
+    }
+
     /// The activity that fits best, or nil to let them choose.
     @MainActor
     private static func activity(for said: String) async -> String? {
@@ -133,8 +142,8 @@ enum Placer {
 
     /// A new session each time, so nothing they wrote before is remembered.
     @MainActor
-    private static func ask(_ question: String) async throws -> String {
-        let session = LanguageModelSession(model: model, instructions: sorter)
+    private static func ask(_ question: String, as instructions: String = sorter) async throws -> String {
+        let session = LanguageModelSession(model: model, instructions: instructions)
         return try await session.respond(to: question, options: GenerationOptions(temperature: 0.1)).content
     }
 }

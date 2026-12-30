@@ -3,8 +3,10 @@ import Foundation
 /// The questions for something someone wants to keep going with. Lifeform asks
 /// and never answers.
 ///
-/// This is the place to reword them. The first in each list is asked, and
-/// "A different question" moves on to the next. Pages keep the question that
+/// This is the place to reword them. Apple Intelligence picks the one in each
+/// list that follows best, and without it the first is asked. "A different
+/// question" moves on to the next. All but the first list may follow a few of
+/// the person's own words, so they should read well after a quote. Pages keep the question that
 /// was asked, so changing one here leaves what's already written as it was.
 /// The raw names are saved, so they never change.
 enum Ask: String, Codable, CaseIterable {
@@ -15,9 +17,9 @@ enum Ask: String, Codable, CaseIterable {
     var questions: [String] {
         switch self {
         case .want: ["What would you like to be able to do?", "What would be different if this went well?"]
-        case .behind: ["What's behind that?", "Why does that matter to you now?"]
-        case .before: ["When did you last have that?", "What did it feel like?"]
-        case .step: ["What small piece of this could you have this week?", "What's the smallest version that still counts?"]
+        case .behind: ["What's behind that?", "Why does that matter to you now?", "What would that give you?"]
+        case .before: ["When did you last have that?", "What did it feel like?", "Where is there a little of that already?"]
+        case .step: ["What small piece of this could you have this week?", "What's the smallest version that still counts?", "What could you do about that this week?"]
         case .how: ["How did it go?", "What did you notice?"]
         case .fit: ["What would fit a day like that?", "What would make it easier?", "What's the next small step?"]
         case .remember: ["What do you want to remember from this?"]
@@ -64,6 +66,11 @@ struct Said: Codable, Hashable, Identifiable {
     var ask: Ask
     var question: String
     var text: String
+    /// The words of theirs it followed from.
+    var quote: String?
+
+    /// The question as they saw it.
+    var asked: String { quote.map { "“\($0)” \(question)" } ?? question }
 }
 
 /// When Today brings a page back.

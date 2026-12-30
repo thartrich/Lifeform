@@ -19,16 +19,87 @@ struct QuestionCard: View {
     @State private var turn = 0
     @State private var answered = 0
     @State private var showsEarlier = false
+    /// How many answers there were when the question was last settled. Once
+    /// it is, it doesn't change under someone who's writing.
+    @State private var settledAt: Int?
+
+    private var isChoosing: Bool { settledAt != said.count && canChoose }
+    /// The first question and "How did it go?" are always the same.
+    private var canChoose: Bool {
+        guard ask != .want, ask != .how, note.pickedQuestion.isEmpty, note.draft.isEmpty, let last = said.last else { return false }
+        return !Care.isNeeded(for: last.text) && Placer.unavailableReason == nil
+    }
 
     private var ask: Ask { note.nextAsk }
-    private var question: String { ask.questions[turn % ask.questions.count] }
+    /// The picked one first, then the rest in order.
+    private var questions: [String] {
+        let all = ask.questions
+        guard all.contains(note.pickedQuestion) else { return all }
+        return [note.pickedQuestion] + all.filter { $0 != note.pickedQuestion }
+    }
+    private var question: String { questions[turn % questions.count] }
+    /// Their own words, before the question that follows from them.
+    private var quote: String? {
+        guard turn % questions.count == 0 else { return nil }
+        if ask == .how { return note.step.isEmpty || note.step.count > 90 ? nil : note.step }
+        return note.pickedQuote.isEmpty ? nil : note.pickedQuote
+    }
     private var said: [Said] { note.said }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
             before
-            Text(question)
+            if isChoosing { choosing } else { asking }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(FieldSurface(isActive: true))
+        .animation(.easeInOut(duration: 0.25), value: said.count)
+        .animation(.easeInOut(duration: 0.2), value: turn)
+        .task(id: said.count) { await choose() }
+        .onDisappear {
+            dictation.release()
+            try? context.save()
+        }
+    }
+
+    private var choosing: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Finding the next question").font(.lfCallout).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button("Stop here") { finish() }
+                .font(.lfCallout)
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.tealLabel)
+        }
+    }
+
+    /// A few seconds at most. Then the first in the list is asked.
+    private func choose() async {
+        guard isChoosing, let last = said.last else {
+            settledAt = said.count
+            return
+        }
+        let count = said.count
+        let clock = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled, note.said.count == count { settledAt = count }
+        }
+        let next = await Placer.next(about: note.text, answer: last.text, questions: ask.questions)
+        clock.cancel()
+        guard !Task.isCancelled, settledAt != count, note.said.count == count else { return }
+        if let next {
+            note.pickedQuestion = ask.questions[next.index]
+            note.pickedQuote = next.quote ?? ""
+        }
+        settledAt = count
+    }
+
+    private var asking: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            questionText
                 .font(.lfTitle3.weight(.bold))
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -38,15 +109,11 @@ struct QuestionCard: View {
             if ask.isStep { when }
             buttons
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(FieldSurface(isActive: true))
-        .animation(.easeInOut(duration: 0.25), value: said.count)
-        .animation(.easeInOut(duration: 0.2), value: turn)
-        .onDisappear {
-            dictation.release()
-            try? context.save()
-        }
+    }
+
+    private var questionText: Text {
+        guard let quote else { return Text(question) }
+        return Text("\(Text("“\(quote)”").foregroundStyle(Theme.tealLabel)) \(Text(question))")
     }
 
     private var header: some View {
@@ -79,9 +146,9 @@ struct QuestionCard: View {
                 .foregroundStyle(Theme.tealLabel)
             }
             if showsEarlier {
-                ForEach(said.dropLast()) { Quoted(words: $0.text, note: $0.question) }
+                ForEach(said.dropLast()) { Quoted(words: $0.text, note: $0.asked) }
             }
-            if let last = said.last { Quoted(words: last.text, note: last.question) }
+            if let last = said.last { Quoted(words: last.text, note: last.asked) }
         }
     }
 
@@ -119,7 +186,7 @@ struct QuestionCard: View {
             return
         }
         let wasStep = ask.isStep
-        note.answer(words, to: ask, question: question, again: again)
+        note.answer(words, to: ask, question: question, quote: quote, again: again)
         try? context.save()
         Reminders.shared.markHere()
         answered += 1

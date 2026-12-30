@@ -29,6 +29,10 @@ final class Note {
     var finishedAt: Date?
     /// An answer that's typed and not kept yet.
     var draft: String = ""
+    /// The question picked to come next and the words it follows from, so it
+    /// stays the same after a look elsewhere. Empty until one is picked.
+    var pickedQuestion: String = ""
+    var pickedQuote: String = ""
 
     init(_ text: String, createdAt: Date = Date()) {
         self.text = text
@@ -71,12 +75,16 @@ extension Note {
         pageSince = nil
         askAt = nil
         draft = ""
+        pickedQuestion = ""
+        pickedQuote = ""
     }
 
     /// Keeps an answer. Picking it up settles whatever day it was waiting for.
-    func answer(_ words: String, to ask: Ask, question: String, again: AskAgain) {
-        said.append(Said(ask: ask, question: question, text: words))
+    func answer(_ words: String, to ask: Ask, question: String, quote: String? = nil, again: AskAgain) {
+        said.append(Said(ask: ask, question: question, text: words, quote: quote))
         draft = ""
+        pickedQuestion = ""
+        pickedQuote = ""
         passes = 0
         askAt = nil
         guard ask.isStep else { return }
