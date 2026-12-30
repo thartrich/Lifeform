@@ -84,6 +84,31 @@ final class Season {
     }
 }
 
+/// One time through a workbook activity. It keeps its questions with the
+/// answers, so old pages still read correctly if the wording changes.
+@Model
+final class WorkbookPage {
+    var activityRaw: String = Activity.whereIStand.rawValue
+    var startedAt: Date = Date()
+    var updatedAt: Date = Date()
+    var answers: [PageAnswer] = []
+    var smallTry: String = ""
+    /// When the person chose to keep it. Until then it waits to be picked up.
+    var keptAt: Date?
+
+    var activity: Activity { Activity(rawValue: activityRaw) ?? .whereIStand }
+
+    /// The first words on the page.
+    var excerpt: String {
+        let written = answers.filter { $0.id != "commitment" }.map(\.text.trimmed).first { !$0.isEmpty }
+        return written ?? smallTry.trimmed
+    }
+
+    init(activity: Activity) {
+        self.activityRaw = activity.rawValue
+    }
+}
+
 /// A commitment that took a new form, with the person's reason.
 struct FormChange: Codable, Hashable {
     var date: Date

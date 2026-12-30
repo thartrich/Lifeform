@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 enum PreviewData {
     static let container: ModelContainer = {
-        let container = try! ModelContainer(for: Entry.self, PeriodReflection.self, Season.self,
+        let container = try! ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self,
                                             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let samples: [String: [String]] = [
             "clarity": ["I want to arrive at the studio with nothing borrowed. Just my own eye on the work.",
@@ -77,6 +77,7 @@ enum PreviewData {
 #Preview("Evening close") { CloseView(entry: PreviewData.sampleEntry).modelContainer(PreviewData.container) }
 #Preview("Season") { SeasonView().modelContainer(PreviewData.container) }
 #Preview("Welcome") { WelcomeView(mode: .tryAsNew).modelContainer(PreviewData.container) }
+#Preview("Workbook") { WorkbookView().modelContainer(PreviewData.container) }
 #Preview("Log") { LogView().modelContainer(PreviewData.container) }
 #Preview("Entry") { NavigationStack { EntryDetailView(entry: PreviewData.sampleEntry) }.modelContainer(PreviewData.container) }
 #Preview("Insights") { InsightsView().modelContainer(PreviewData.container) }

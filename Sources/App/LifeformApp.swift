@@ -20,7 +20,8 @@ struct LifeformApp: App {
             // Stored on this device. To sync iPhone and Mac later, add the iCloud
             // capability and switch this to `cloudKitDatabase: .automatic`.
             let config = ModelConfiguration(cloudKitDatabase: .none)
-            return try ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, configurations: config)
+            return try ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self,
+                                      configurations: config)
         } catch {
             fatalError("Couldn't open the log: \(error)")
         }
@@ -73,7 +74,7 @@ enum MacWindow {
 
 /// The rows of the Mac sidebar.
 enum AppSection: String, CaseIterable, Identifiable {
-    case today, season, log, insights
+    case today, season, workbook, log, insights
 
     var id: Self { self }
     var title: String { rawValue.capitalized }
@@ -82,6 +83,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .today: "sunrise"
         case .season: "leaf"
+        case .workbook: "book.pages"
         case .log: "book.closed"
         case .insights: "sparkles"
         }
@@ -142,6 +144,7 @@ struct RootView: View {
                 switch section ?? .today {
                 case .today: TodayView()
                 case .season: SeasonView()
+                case .workbook: WorkbookView()
                 case .log: LogView()
                 case .insights: InsightsView()
                 }
@@ -151,14 +154,15 @@ struct RootView: View {
         .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight - MacWindow.titleBar)
     }
     #else
-    /// iPhone and iPad keep the tab bar.
+    /// iPhone and iPad keep the tab bar. Five tabs is all an iPhone shows, so
+    /// Settings opens from Today.
     private var layout: some View {
         TabView {
             Tab("Today", systemImage: "sunrise") { TodayView() }
             Tab("Season", systemImage: "leaf") { SeasonView() }
+            Tab("Workbook", systemImage: "book.pages") { WorkbookView() }
             Tab("Log", systemImage: "book.closed") { LogView() }
             Tab("Insights", systemImage: "sparkles") { InsightsView() }
-            Tab("Settings", systemImage: "gearshape") { SettingsView() }
         }
     }
     #endif

@@ -4,6 +4,7 @@ import ServiceManagement
 #endif
 
 struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKey.appearance) private var appearance: Appearance = .system
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
     @AppStorage(SettingsKey.reachOut) private var reachOut = false
@@ -50,6 +51,11 @@ struct SettingsView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle("Settings")
+            #if os(iOS)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            #endif
         }
         #if os(macOS)
         .environment(\.screenHost, .settings)
@@ -127,8 +133,21 @@ struct SettingsView: View {
         }
     }
 
+    private func open(_ sheet: AppSheet) {
+        #if os(iOS)
+        // Settings is a sheet here, and has to leave before the next one comes.
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            Reminders.shared.open(sheet)
+        }
+        #else
+        Reminders.shared.open(sheet)
+        #endif
+    }
+
     private func welcomeRow(_ title: String, _ sheet: AppSheet) -> some View {
-        Button { Reminders.shared.open(sheet) } label: {
+        Button { open(sheet) } label: {
             HStack {
                 Text(title)
                 Spacer()

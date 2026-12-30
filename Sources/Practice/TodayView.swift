@@ -8,7 +8,15 @@ struct TodayView: View {
     @AppStorage(SettingsKey.principlesPerDay) private var principlesPerDay = 3
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
 
+    @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
+    @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
+    @AppStorage(SettingsKey.suggestionsQuietUntil) private var quietUntil = 0.0
+
     @State private var principleSheet: PrincipleSheet?
+    @State private var openedActivity: ActivityStart?
+    #if os(iOS)
+    @State private var showsSettings = false
+    #endif
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
 
@@ -18,6 +26,7 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 32) {
                     hero
                     if let season { seasonCard(season) }
+                    if let suggestion { suggestionCard(suggestion) }
                     if PrincipleStore.shared.all.isEmpty { principlesInvitation } else { principlesList }
                 }
                 .column()
@@ -26,7 +35,18 @@ struct TodayView: View {
             .background(Paper())
             .navigationTitle("Today")
             .sheet(item: $principleSheet) { PrincipleSheetView(sheet: $0) }
+            #if os(iOS)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Settings", systemImage: "gearshape") { showsSettings = true }
+                }
+            }
+            #endif
         }
+        .sheet(item: $openedActivity) { ActivityView(start: $0) }
+        #if os(iOS)
+        .background { Color.clear.sheet(isPresented: $showsSettings) { SettingsView() } }
+        #endif
     }
 
     private var hero: some View {
@@ -57,6 +77,9 @@ struct TodayView: View {
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)
                     .lineSpacing(3)
+                if !nextIntention.isEmpty {
+                    Quoted(words: nextIntention, note: "Waiting from your workbook")
+                }
                 Button {
                     AppState.shared.sheet = .practice
                 } label: {
@@ -90,6 +113,39 @@ struct TodayView: View {
                     .font(.lfBody)
                     .foregroundStyle(.secondary)
                     .lineSpacing(3)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SoftFill())
+    }
+
+    /// One activity that fits, unless they've asked for quiet.
+    private var suggestion: Activity? {
+        guard Date().timeIntervalSince1970 >= quietUntil else { return nil }
+        return ActivitySuggestion.pick(rhythm: rhythm, entries: entries, season: season, pages: pages)
+    }
+
+    private func suggestionCard(_ activity: Activity) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            PrincipleIcon(symbol: activity.symbol)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("If you have a moment").eyebrow()
+                Text(activity.title).font(.lfTitle3)
+                Text(activity.summary)
+                    .font(.lfBody)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+                HStack(spacing: 16) {
+                    Button("Open") { openedActivity = ActivityStart(activity: activity) }
+                        .buttonStyle(OutlineButtonStyle(isSmall: true))
+                    Button("Not now") {
+                        withAnimation { quietUntil = ActivitySuggestion.quietUntil(rhythm: rhythm) }
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.tealLabel)
+                }
+                .padding(.top, 6)
             }
         }
         .padding(18)

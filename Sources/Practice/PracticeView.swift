@@ -8,6 +8,7 @@ struct PracticeView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(SettingsKey.principlesPerDay) private var principlesPerDay = 3
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
+    @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
 
     private enum Stage: Hashable {
@@ -49,6 +50,7 @@ struct PracticeView: View {
             steps = PrincipleStore.shared.steps(for: Date(), count: principlesPerDay)
             answers = Array(repeating: "", count: steps.count)
             startedAt = Date()
+            intention = nextIntention
         }
         .onDisappear { dictation.release() }
         .tint(Theme.tealLabel)
@@ -106,6 +108,11 @@ struct PracticeView: View {
                     .font(.lfTitle)
                     .lineSpacing(4)
                 AnswerField(text: $intention, dictation: dictation)
+                if !nextIntention.isEmpty && intention == nextIntention {
+                    Text("From your workbook. Change it if you like.")
+                        .font(.lfCaption)
+                        .foregroundStyle(.secondary)
+                }
                 if let season = seasons.first(where: { $0.endedAt == nil }), !season.commitment.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Rectangle().fill(Theme.line).frame(height: 1).padding(.bottom, 10)
@@ -216,6 +223,7 @@ struct PracticeView: View {
                           durationSeconds: Int(Date().timeIntervalSince(startedAt)))
         context.insert(entry)
         try? context.save()
+        nextIntention = ""
         Reminders.shared.markSet(intention: entry.intention)
         dismiss()
     }

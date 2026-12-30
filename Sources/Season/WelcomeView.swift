@@ -371,17 +371,7 @@ struct WelcomeQuestions: View {
     /// An earlier answer, kept in view while the next one is written.
     @ViewBuilder
     private func said(_ answer: String) -> some View {
-        if !answer.trimmed.isEmpty {
-            HStack(spacing: 14) {
-                Rectangle().fill(Theme.tealLabel).frame(width: 2)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("You said").font(.lfCaption).foregroundStyle(.secondary)
-                    Text(answer.trimmed).font(.lfBody).lineSpacing(3)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-        }
+        if !answer.trimmed.isEmpty { Quoted(words: answer.trimmed, note: "You said") }
     }
 
     private var principlesPage: some View {
