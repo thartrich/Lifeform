@@ -51,7 +51,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
         }
         .toggleStyle(InkToggleStyle())
-        .tint(Theme.ink)
+        .tint(Theme.tealLabel)
         .onChange(of: appearance) { _, choice in choice.apply() }
         .onChange(of: rhythm) { reachChanged() }
         .onChange(of: reachOut) { reachChanged() }
@@ -229,13 +229,13 @@ struct AppearancePicker: View {
                         page(option)
                             .padding(4)
                             .overlay(RoundedRectangle(cornerRadius: 17)
-                                .strokeBorder(isOn ? Theme.ink : .clear, lineWidth: 2))
+                                .strokeBorder(isOn ? Theme.tealLabel : .clear, lineWidth: 2))
                         Text(option.title)
                             .font(.lfCallout.weight(isOn ? .medium : .regular))
-                            .foregroundStyle(isOn ? Theme.onInk : Theme.ink)
+                            .foregroundStyle(isOn ? Color.white : Theme.tealLabel)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 4)
-                            .background(isOn ? Theme.ink : .clear, in: Capsule())
+                            .background(isOn ? Theme.teal : .clear, in: Capsule())
                     }
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())

@@ -5,15 +5,18 @@ import UIKit
 import AppKit
 #endif
 
-/// White and black. Everything visual is tuned here.
+/// White and black, with muddy teal buttons. Everything visual is tuned here.
 enum Theme {
-    /// Black in light mode, white in dark mode. Titles, buttons and icons.
+    /// The fill of every button, with white on top. The same in light and dark.
+    static let teal = Color(red: 0.20, green: 0.38, blue: 0.44)
+    /// Teal for buttons without a fill. Lighter in dark mode so it stays readable.
+    static let tealLabel = adaptive(light: (0.20, 0.38, 0.44), dark: (0.52, 0.72, 0.78))
+
+    /// Black in light mode, white in dark mode. Titles and text.
     static let ink = adaptive(light: 0, dark: 1)
-    /// The color that sits on top of ink, such as a button's label.
-    static let onInk = adaptive(light: 1, dark: 0)
     /// Hairlines around cards and fields.
     static let line = adaptive(light: 0.88, dark: 0.23)
-    /// Color appears only in graphs.
+    /// The bars in graphs.
     static let graph = Color(red: 0.36, green: 0.59, blue: 0.64)
 
     /// White in light mode. In dark mode it's the system's own background:
@@ -29,12 +32,19 @@ enum Theme {
     }
 
     private static func adaptive(light: CGFloat, dark: CGFloat) -> Color {
+        adaptive(light: (light, light, light), dark: (dark, dark, dark))
+    }
+
+    private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
         #if os(iOS)
-        Color(uiColor: UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? dark : light, alpha: 1) })
+        Color(uiColor: UIColor { traits in
+            let c = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
         #else
         Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return NSColor(white: isDark ? dark : light, alpha: 1)
+            let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
         })
         #endif
     }
@@ -118,33 +128,33 @@ extension View {
 
 // MARK: - Buttons and toggles
 
-/// Solid black on white, or solid white on black.
+/// Solid teal with a white label.
 struct InkButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lfBodyMedium)
-            .foregroundStyle(Theme.onInk)
+            .foregroundStyle(.white)
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
-            .background(Theme.ink, in: Capsule())
+            .background(Theme.teal, in: Capsule())
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.3)
     }
 }
 
-/// The second choice beside an ink button.
+/// The second choice beside a solid button.
 struct OutlineButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lfBodyMedium)
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(Theme.tealLabel)
             .padding(.horizontal, 20)
             .padding(.vertical, 11)
-            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Theme.tealLabel, lineWidth: 1))
             .contentShape(Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.3)
     }
@@ -158,8 +168,7 @@ extension ButtonStyle where Self == OutlineButtonStyle {
     static var outline: OutlineButtonStyle { OutlineButtonStyle() }
 }
 
-/// A black and white switch. The system switch keeps a white knob, which
-/// disappears on a white track in dark mode.
+/// A teal switch with a white knob, the same on iPhone and Mac.
 struct InkToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack {
@@ -169,11 +178,11 @@ struct InkToggleStyle: ToggleStyle {
                 withAnimation(.snappy(duration: 0.2)) { configuration.isOn.toggle() }
             } label: {
                 Capsule()
-                    .fill(configuration.isOn ? Theme.ink : Color.secondary.opacity(0.3))
+                    .fill(configuration.isOn ? Theme.teal : Color.secondary.opacity(0.3))
                     .frame(width: 50, height: 30)
                     .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                         Circle()
-                            .fill(configuration.isOn ? Theme.onInk : Color.white)
+                            .fill(Color.white)
                             .padding(3)
                     }
                     .contentShape(Capsule())
@@ -213,7 +222,7 @@ struct CardGroup<Content: View>: View {
     }
 }
 
-/// One choice in a short list, outlined in ink when it's picked.
+/// One choice in a short list, outlined in teal when it's picked.
 struct ChoiceRow: View {
     let title: String
     let detail: String
@@ -231,13 +240,13 @@ struct ChoiceRow: View {
                         .multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 12)
-                if isOn { Image(systemName: "checkmark").fontWeight(.medium) }
+                if isOn { Image(systemName: "checkmark").fontWeight(.medium).foregroundStyle(Theme.tealLabel) }
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 16)
             .padding(.vertical, 11)
             .overlay(RoundedRectangle(cornerRadius: 15)
-                .strokeBorder(isOn ? Theme.ink : Theme.line, lineWidth: isOn ? 1.5 : 1))
+                .strokeBorder(isOn ? Theme.tealLabel : Theme.line, lineWidth: isOn ? 1.5 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 15))
         }
         .buttonStyle(.plain)

@@ -64,7 +64,7 @@ struct CloseView: View {
                 HStack {
                     Button("Skip") { dismiss() }
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tealLabel)
                     Spacer()
                     Button(isPast ? "Keep it" : title, action: finish)
                         .buttonStyle(.ink)
@@ -72,7 +72,7 @@ struct CloseView: View {
                 .padding()
             }
         }
-        .tint(Theme.ink)
+        .tint(Theme.tealLabel)
         .onAppear {
             carried = entry.carried
             areas = entry.areas

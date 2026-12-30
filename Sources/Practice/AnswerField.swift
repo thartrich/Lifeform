@@ -87,7 +87,7 @@ struct AnswerField: View {
         } label: {
             Label(isListening ? "Stop" : "Dictate", systemImage: isListening ? "stop.fill" : "mic.fill")
                 .font(.lfBodyMedium)
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.tealLabel)
         }
         .buttonStyle(.borderless)
         .symbolEffect(.pulse, isActive: isListening)

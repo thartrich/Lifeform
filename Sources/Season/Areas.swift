@@ -72,11 +72,11 @@ struct ChipStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lfCallout.weight(.medium))
-            .foregroundStyle(isOn ? Theme.onInk : Theme.ink)
+            .foregroundStyle(isOn ? Color.white : Theme.tealLabel)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(isOn ? Theme.ink : Color.clear, in: Capsule())
-            .overlay(Capsule().strokeBorder(isOn ? Theme.ink : Theme.line, lineWidth: 1))
+            .background(isOn ? Theme.teal : Color.clear, in: Capsule())
+            .overlay(Capsule().strokeBorder(isOn ? Theme.teal : Theme.tealLabel, lineWidth: 1))
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.6 : 1)
     }

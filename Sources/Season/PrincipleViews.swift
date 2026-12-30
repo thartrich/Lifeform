@@ -103,7 +103,7 @@ struct PrincipleSheetView: View {
                 }
             }
         }
-        .tint(Theme.ink)
+        .tint(Theme.tealLabel)
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
         #endif
@@ -198,7 +198,7 @@ struct PrincipleEditView: View {
                 if principle != nil {
                     Button("Let this principle go") { confirmRemove = true }
                         .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tealLabel)
                 }
             }
             .column()
@@ -208,7 +208,7 @@ struct PrincipleEditView: View {
         .navigationTitle(principle == nil ? "New principle" : "Principle")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save", action: save).disabled(title.trimmed.isEmpty)
+                Button("Save", action: save).tint(Theme.teal).disabled(title.trimmed.isEmpty)
             }
         }
         .confirmationDialog("Let this principle go?", isPresented: $confirmRemove, titleVisibility: .visible) {

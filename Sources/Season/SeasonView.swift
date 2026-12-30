@@ -99,7 +99,7 @@ struct SeasonView: View {
             Button("Close this season") { confirmEnd = true }
                 .buttonStyle(.plain)
                 .font(.lfCallout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tealLabel)
                 .confirmationDialog("Close this season?", isPresented: $confirmEnd, titleVisibility: .visible) {
                     Button("Close it") {
                         season.endedAt = Date()
@@ -310,11 +310,12 @@ struct EditorSheet<Content: View>: View {
                         save()
                         dismiss()
                     }
+                    .tint(Theme.teal)
                     .disabled(!canSave)
                 }
             }
         }
-        .tint(Theme.ink)
+        .tint(Theme.tealLabel)
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 520)
         #endif

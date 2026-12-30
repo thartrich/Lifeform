@@ -38,7 +38,7 @@ struct WelcomeView: View {
                 bottomBar
             }
         }
-        .tint(Theme.ink)
+        .tint(Theme.tealLabel)
         .animation(.easeInOut(duration: 0.35), value: page)
         .onAppear { valuesText = values }
         .onDisappear { dictation.release() }
@@ -157,7 +157,7 @@ struct WelcomeView: View {
             if page > 0 {
                 Button("Back") { page -= 1 }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.tealLabel)
             }
             Spacer()
             Button(page == lastPage ? (draft.isEmpty ? "Start" : "Start the season") : "Next") {

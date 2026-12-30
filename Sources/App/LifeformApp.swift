@@ -37,7 +37,7 @@ struct LifeformApp: App {
             RootView()
         }
         .modelContainer(container)
-        .defaultSize(width: 760, height: 790)
+        .defaultSize(width: 960, height: 790)
 
         // The menu bar icon keeps the app reachable after the window is closed,
         // and lets the unlock nudge reopen the window.
@@ -60,6 +60,25 @@ struct LifeformApp: App {
     }
 }
 
+#if os(macOS)
+/// The rows of the Mac sidebar.
+enum AppSection: String, CaseIterable, Identifiable {
+    case today, season, log, insights
+
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+
+    var symbol: String {
+        switch self {
+        case .today: "sunrise"
+        case .season: "leaf"
+        case .log: "book.closed"
+        case .insights: "sparkles"
+        }
+    }
+}
+#endif
+
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Bindable private var state = AppState.shared
@@ -67,16 +86,8 @@ struct RootView: View {
     @AppStorage(SettingsKey.onboarded) private var onboarded = false
 
     var body: some View {
-        TabView {
-            Tab("Today", systemImage: "sunrise") { TodayView() }
-            Tab("Season", systemImage: "leaf") { SeasonView() }
-            Tab("Log", systemImage: "book.closed") { LogView() }
-            Tab("Insights", systemImage: "sparkles") { InsightsView() }
-            #if os(iOS)
-            Tab("Settings", systemImage: "gearshape") { SettingsView() }
-            #endif
-        }
-        .tint(Theme.ink)
+        layout
+        .tint(Theme.tealLabel)
         #if os(macOS)
         .background(NativeWindowAnimation())
         #endif
@@ -97,6 +108,48 @@ struct RootView: View {
             }
         }
     }
+
+    #if os(macOS)
+    @State private var section: AppSection? = .today
+
+    /// The Mac moves between sections in a sidebar.
+    private var layout: some View {
+        NavigationSplitView {
+            List(AppSection.allCases, selection: $section) { section in
+                Label(section.title, systemImage: section.symbol)
+                    .tag(section)
+            }
+            .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+            .safeAreaInset(edge: .bottom) {
+                SettingsLink { Label("Settings", systemImage: "gearshape") }
+                    .buttonStyle(.borderless)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+        } detail: {
+            Group {
+                switch section ?? .today {
+                case .today: TodayView()
+                case .season: SeasonView()
+                case .log: LogView()
+                case .insights: InsightsView()
+                }
+            }
+            .frame(minWidth: 480, minHeight: 480)
+        }
+    }
+    #else
+    /// iPhone and iPad keep the tab bar.
+    private var layout: some View {
+        TabView {
+            Tab("Today", systemImage: "sunrise") { TodayView() }
+            Tab("Season", systemImage: "leaf") { SeasonView() }
+            Tab("Log", systemImage: "book.closed") { LogView() }
+            Tab("Insights", systemImage: "sparkles") { InsightsView() }
+            Tab("Settings", systemImage: "gearshape") { SettingsView() }
+        }
+    }
+    #endif
 
     @ViewBuilder
     private func screen(for sheet: AppSheet) -> some View {

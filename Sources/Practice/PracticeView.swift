@@ -50,7 +50,7 @@ struct PracticeView: View {
             startedAt = Date()
         }
         .onDisappear { dictation.release() }
-        .tint(Theme.ink)
+        .tint(Theme.tealLabel)
         #if os(macOS)
         .frame(minWidth: 560, minHeight: 620)
         #endif
@@ -165,7 +165,7 @@ struct PracticeView: View {
             if canGoBack {
                 Button("Back") { move(by: -1) }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.tealLabel)
             }
             Spacer()
             Button(primaryTitle) {
