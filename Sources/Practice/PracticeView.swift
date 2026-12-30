@@ -39,8 +39,9 @@ struct PracticeView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaBar(edge: .top) { topBar }
+                .safeAreaBar(edge: .bottom) { bottomBar }
                 .scrollEdgeEffectStyle(.soft, for: .top)
-                bottomBar
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
             }
         }
         .animation(.easeInOut(duration: 0.45), value: stage)

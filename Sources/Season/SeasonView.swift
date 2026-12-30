@@ -64,9 +64,10 @@ struct SeasonView: View {
                     .foregroundStyle(season.commitment.isEmpty ? .secondary : .primary)
                     .textSelection(.enabled)
                 let serves = PrincipleStore.shared.principle(id: season.servesPrincipleID)
-                if serves != nil || !season.smallest.isEmpty {
+                if serves != nil || !season.smallest.isEmpty || !season.motive.isEmpty {
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
+                if !season.motive.isEmpty { fact("Why I want it", season.motive) }
                 if let serves { fact("Serves", serves.title) }
                 if !season.smallest.isEmpty { fact("Still counts", season.smallest) }
             }
@@ -134,7 +135,7 @@ struct SeasonView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Edits what you value")
             if PrincipleStore.shared.all.isEmpty {
-                NavigationLink("Write a principle") { PrincipleEditView(principle: nil) }
+                NavigationLink("Add principles") { PrincipleAddView() }
                     .buttonStyle(.outline)
             } else {
                 PrincipleRows()
@@ -168,6 +169,7 @@ struct SeasonDraft {
     var name = ""
     var roughEnd = ""
     var commitment = ""
+    var motive = ""
     var smallest = ""
     var servesPrincipleID = ""
 
@@ -177,6 +179,7 @@ struct SeasonDraft {
         name = season.name
         roughEnd = season.roughEnd
         commitment = season.commitment
+        motive = season.motive
         smallest = season.smallest
         servesPrincipleID = season.servesPrincipleID
     }
@@ -187,6 +190,7 @@ struct SeasonDraft {
         season.name = name.trimmed
         season.roughEnd = roughEnd.trimmed
         season.commitment = commitment.trimmed
+        season.motive = motive.trimmed
         season.smallest = smallest.trimmed
         season.servesPrincipleID = servesPrincipleID
     }
@@ -207,6 +211,7 @@ struct SeasonFields: View {
             LineField(label: "What would you call this season?", prompt: "A few words", text: $draft.name)
             LineField(label: "Roughly when might it end?", prompt: "A month or two is precise enough", text: $draft.roughEnd)
             LineField(label: "What one thing will you commit to?", prompt: "In your own words", text: $draft.commitment)
+            LineField(label: "What makes you want this?", prompt: "For the doing of it, for what it brings, or both", text: $draft.motive)
             LineField(label: "What's the smallest version that still counts?", prompt: "For the hard days", text: $draft.smallest)
             ServesPicker(principleID: $draft.servesPrincipleID)
         }
@@ -254,6 +259,12 @@ struct FormChangeView: View {
                     Text("For now").eyebrow()
                     Text(season.commitment).font(.lfTitle3).lineSpacing(3)
                 }
+                if !season.motive.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Why you wanted it").eyebrow()
+                        Text(season.motive).font(.lfBody).lineSpacing(3)
+                    }
+                }
                 LineField(label: "What form fits better?", prompt: "In your own words", text: $form)
                 LineField(label: "What made you change it?", prompt: "Optional", text: $reason)
             }
@@ -290,31 +301,35 @@ struct EditorSheet<Content: View>: View {
         self.content = content()
     }
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                content.column()
-            }
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .background(Paper())
-            .navigationTitle(title)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        save()
-                        dismiss()
-                    }
-                    .tint(Theme.teal)
-                    .disabled(!canSave)
-                }
-            }
+    private var form: some View {
+        ScrollView {
+            content.column()
         }
+        .modifier(ScreenBars(title) {
+            SaveButton(canSave: canSave) {
+                save()
+                dismiss()
+            }
+        })
+    }
+
+    var body: some View {
+        Group {
+            #if os(macOS)
+            form
+            #else
+            NavigationStack {
+                form
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { dismiss() }
+                        }
+                    }
+            }
+            #endif
+        }
+        .environment(\.screenHost, .sheet)
         .tint(Theme.tealLabel)
         #if os(macOS)
         .frame(minWidth: 520, minHeight: 520)

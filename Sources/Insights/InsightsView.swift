@@ -30,6 +30,8 @@ struct InsightsView: View {
                         ForEach(Period.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.large)
 
                     header
                     reflectionCard

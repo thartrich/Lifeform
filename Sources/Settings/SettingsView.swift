@@ -52,7 +52,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
         }
         #if os(macOS)
-        .environment(\.inSettingsWindow, true)
+        .environment(\.screenHost, .settings)
         #endif
         .tint(Theme.tealLabel)
         .onChange(of: appearance) { _, choice in choice.apply() }
@@ -209,6 +209,7 @@ struct SettingsView: View {
             control()
                 .labelsHidden()
                 .pickerStyle(.menu)
+                .buttonBorderShape(.capsule)
                 .fixedSize()
         }
     }
@@ -251,55 +252,6 @@ struct SettingsView: View {
     }
 }
 
-private struct InSettingsWindowKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    /// True for screens opened inside the Mac's Settings window.
-    var inSettingsWindow: Bool {
-        get { self[InSettingsWindowKey.self] }
-        set { self[InSettingsWindowKey.self] = newValue }
-    }
-}
-
-/// The Mac centers every toolbar button in a Settings window, the back button
-/// included. There, this puts Back on the left, in line with the content, and
-/// anything else on the right. Everywhere else it changes nothing.
-struct SettingsWindowBar<Trailing: View>: ViewModifier {
-    @ViewBuilder let trailing: Trailing
-
-    @Environment(\.inSettingsWindow) private var inSettingsWindow
-    @Environment(\.dismiss) private var dismiss
-
-    func body(content: Content) -> some View {
-        if inSettingsWindow {
-            content
-                .navigationBarBackButtonHidden(true)
-                .safeAreaBar(edge: .top) {
-                    HStack {
-                        Button { dismiss() } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.lfBodyMedium)
-                                .foregroundStyle(Theme.ink)
-                                .frame(width: 18, height: 18)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .keyboardShortcut("[")
-                        .accessibilityLabel("Back")
-                        Spacer()
-                        trailing
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 8)
-                }
-        } else {
-            content
-        }
-    }
-}
-
 /// Three small pages: white, black, and half of each. Under them, the style.
 struct AppearancePicker: View {
     @Binding var selection: Appearance
@@ -316,6 +268,7 @@ struct AppearancePicker: View {
                     ForEach(Style.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .buttonBorderShape(.capsule)
                 .labelsHidden()
                 .fixedSize()
             }

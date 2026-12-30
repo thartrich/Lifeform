@@ -8,6 +8,8 @@ struct TodayView: View {
     @AppStorage(SettingsKey.principlesPerDay) private var principlesPerDay = 3
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
 
+    @State private var principleSheet: PrincipleSheet?
+
     private var season: Season? { seasons.first { $0.endedAt == nil } }
 
     var body: some View {
@@ -16,13 +18,14 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 32) {
                     hero
                     if let season { seasonCard(season) }
-                    if !PrincipleStore.shared.all.isEmpty { principlesList }
+                    if PrincipleStore.shared.all.isEmpty { principlesInvitation } else { principlesList }
                 }
                 .column()
             }
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle("Today")
+            .sheet(item: $principleSheet) { PrincipleSheetView(sheet: $0) }
         }
     }
 
@@ -92,22 +95,52 @@ struct TodayView: View {
         .card()
     }
 
+    /// In place of the list until there's a principle to show.
+    private var principlesInvitation: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Principles").eyebrow()
+            Text("What do you live by?").font(.lfTitle3)
+            Text("Pick a few words to start, or find your own.")
+                .font(.lfBody)
+                .foregroundStyle(.secondary)
+                .lineSpacing(3)
+            Button("Add principles") { principleSheet = .add }
+                .buttonStyle(.outline)
+                .padding(.top, 4)
+        }
+        .card()
+    }
+
+    /// A card each, two across where there's room. Each opens into more.
     private var principlesList: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Principles")
                 .eyebrow()
-            ForEach(PrincipleStore.shared.all) { principle in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(principle.number). \(principle.title)")
-                        .font(.lfTitle3.weight(.bold))
-                    if !principle.line.isEmpty {
-                        Text(principle.line)
-                            .font(.lfBody)
-                            .lineSpacing(3)
-                    }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)],
+                      alignment: .leading, spacing: 12) {
+                ForEach(PrincipleStore.shared.all) { principle in
+                    Button { principleSheet = .detail(principle) } label: { card(for: principle) }
+                        .buttonStyle(.plain)
                 }
-                .foregroundStyle(Theme.ink)
             }
         }
+    }
+
+    private func card(for principle: Principle) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(principle.number). \(principle.title)")
+                .font(.lfTitle3.weight(.bold))
+            if !principle.line.isEmpty {
+                Text(principle.line)
+                    .font(.lfBody)
+                    .lineSpacing(3)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .foregroundStyle(Theme.ink)
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Theme.line, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }

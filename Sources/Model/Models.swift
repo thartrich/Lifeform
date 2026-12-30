@@ -57,6 +57,8 @@ final class Season {
     /// In the person's own words. "March or April" is precise enough.
     var roughEnd: String = ""
     var commitment: String = ""
+    /// What makes the person want it, in their own words. Often empty.
+    var motive: String = ""
     /// The smallest version that still counts.
     var smallest: String = ""
     var servesPrincipleID: String = ""

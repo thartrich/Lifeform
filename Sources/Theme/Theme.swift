@@ -164,35 +164,35 @@ extension View {
 
 // MARK: - Buttons
 
-/// Solid teal with a white label.
+/// Teal Liquid Glass with a white label.
 struct InkButtonStyle: ButtonStyle {
+    var isSmall = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lfBodyMedium)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 12)
-            .background(Theme.teal, in: Capsule())
+            .foregroundStyle(isEnabled ? Color.white : Color.secondary)
+            .padding(.horizontal, isSmall ? 18 : 22)
+            .padding(.vertical, isSmall ? 8 : 12)
+            .glassEffect(isEnabled ? Glass.regular.tint(Theme.teal).interactive() : Glass.regular, in: Capsule())
             .contentShape(Capsule())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.3)
     }
 }
 
-/// The second choice beside a solid button.
+/// The second choice beside a teal button, in clear Liquid Glass.
 struct OutlineButtonStyle: ButtonStyle {
+    var isSmall = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.lfBodyMedium)
-            .foregroundStyle(Theme.tealLabel)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 11)
-            .overlay(Capsule().strokeBorder(Theme.tealLabel, lineWidth: 1))
+            .foregroundStyle(isEnabled ? Theme.tealLabel : Color.secondary)
+            .padding(.horizontal, isSmall ? 18 : 22)
+            .padding(.vertical, isSmall ? 8 : 12)
+            .glassEffect(Glass.regular.interactive(isEnabled), in: Capsule())
             .contentShape(Capsule())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.3)
     }
 }
 

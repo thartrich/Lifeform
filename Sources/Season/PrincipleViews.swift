@@ -8,13 +8,13 @@ struct PrincipleListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if store.all.isEmpty {
-                    Text("Nothing here yet. Write the first one in your own words.")
+                    Text("Nothing here yet. Pick a few to start, or find your own words.")
                         .font(.lfBody)
                         .foregroundStyle(.secondary)
                 } else {
                     PrincipleRows()
                 }
-                NavigationLink("Add a principle") { PrincipleEditView(principle: nil) }
+                NavigationLink("Add principles") { PrincipleAddView() }
                     .buttonStyle(.outline)
                 Text("Past entries keep the wording they were written with.")
                     .font(.lfCallout)
@@ -22,10 +22,7 @@ struct PrincipleListView: View {
             }
             .column()
         }
-        .modifier(SettingsWindowBar { EmptyView() })
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(Paper())
-        .navigationTitle("Principles")
+        .modifier(ScreenBars("Principles"))
     }
 }
 
@@ -70,18 +67,20 @@ struct PrincipleRows: View {
 enum PrincipleSheet: Identifiable {
     case add
     case edit(Principle)
+    case detail(Principle)
     case list
 
     var id: String {
         switch self {
         case .add: "add"
-        case .edit(let principle): principle.id
+        case .edit(let principle): "edit " + principle.id
+        case .detail(let principle): "detail " + principle.id
         case .list: "list"
         }
     }
 }
 
-/// Adds, edits or lists principles over another screen.
+/// Adds, shows, edits or lists principles over another screen.
 struct PrincipleSheetView: View {
     let sheet: PrincipleSheet
     var onSave: (Principle) -> Void = { _ in }
@@ -92,28 +91,33 @@ struct PrincipleSheetView: View {
         NavigationStack {
             Group {
                 switch sheet {
-                case .add: PrincipleEditView(principle: nil, onSave: onSave)
+                case .add: PrincipleAddView(onSave: onSave)
                 case .edit(let principle): PrincipleEditView(principle: principle, onSave: onSave)
+                case .detail(let principle): PrincipleDetailView(id: principle.id)
                 case .list: PrincipleListView()
                 }
             }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
-            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(isList ? "Done" : "Cancel") { dismiss() }
+                    Button(onlyShows ? "Done" : "Cancel") { dismiss() }
                 }
             }
+            #endif
         }
+        .environment(\.screenHost, .sheet)
         .tint(Theme.tealLabel)
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
         #endif
     }
 
-    private var isList: Bool {
-        if case .list = sheet { true } else { false }
+    private var onlyShows: Bool {
+        switch sheet {
+        case .list, .detail: true
+        case .add, .edit: false
+        }
     }
 }
 
@@ -129,7 +133,7 @@ struct ServesPicker: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Which principle does it serve?").font(.lfBodyMedium)
             if store.all.isEmpty {
-                Button("Write a principle") { sheet = .add }
+                Button("Add principles") { sheet = .add }
                     .buttonStyle(.outline)
             } else {
                 Menu {
@@ -140,7 +144,7 @@ struct ServesPicker: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                     Divider()
-                    Button("Write a new one…") { sheet = .add }
+                    Button("Add a new one…") { sheet = .add }
                     Button("Edit principles…") { sheet = .list }
                 } label: {
                     HStack {
@@ -170,7 +174,6 @@ struct PrincipleEditView: View {
     let onSave: (Principle) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.inSettingsWindow) private var inSettingsWindow
     @Environment(\.principleStore) private var store
     @State private var title: String
     @State private var note: String
@@ -211,23 +214,9 @@ struct PrincipleEditView: View {
             }
             .column()
         }
-        .modifier(SettingsWindowBar {
-            Button("Save", action: save)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .tint(Theme.teal)
-                .disabled(title.trimmed.isEmpty)
+        .modifier(ScreenBars(principle == nil ? "New principle" : "Principle") {
+            SaveButton(canSave: !title.trimmed.isEmpty, action: save)
         })
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(Paper())
-        .navigationTitle(principle == nil ? "New principle" : "Principle")
-        .toolbar {
-            if !inSettingsWindow {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).tint(Theme.teal).disabled(title.trimmed.isEmpty)
-                }
-            }
-        }
         .confirmationDialog("Let this principle go?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Let it go", role: .destructive) {
                 if let principle { store.remove(id: principle.id) }

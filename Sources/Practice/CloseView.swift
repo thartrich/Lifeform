@@ -59,17 +59,9 @@ struct CloseView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaBar(edge: .top) { topBar }
+                .safeAreaBar(edge: .bottom) { bottomBar }
                 .scrollEdgeEffectStyle(.soft, for: .top)
-
-                HStack {
-                    Button("Skip") { dismiss() }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(Theme.tealLabel)
-                    Spacer()
-                    Button(isPast ? "Keep it" : title, action: finish)
-                        .buttonStyle(.ink)
-                }
-                .padding()
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
             }
         }
         .tint(Theme.tealLabel)
@@ -91,6 +83,18 @@ struct CloseView: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
             Spacer()
+        }
+        .padding()
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            Button("Skip") { dismiss() }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.tealLabel)
+            Spacer()
+            Button(isPast ? "Keep it" : title, action: finish)
+                .buttonStyle(.ink)
         }
         .padding()
     }

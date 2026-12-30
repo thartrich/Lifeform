@@ -85,8 +85,9 @@ struct IntroView: View {
                         .frame(maxWidth: .infinity)
                         .padding()
                 }
+                .safeAreaBar(edge: .bottom) { bottomBar }
                 .scrollEdgeEffectStyle(.soft, for: .top)
-                bottomBar
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
             }
         }
         .animation(.easeInOut(duration: 0.35), value: page)
@@ -218,14 +219,16 @@ struct IntroRow<Mark: View>: View {
 }
 
 /// The questions: what you value, a principle you live by, the season you're
-/// in, then your rhythm. A person without principles is guided to their first
-/// one by three short questions. Lifeform only asks; the words are theirs.
+/// in, then your rhythm. A person without principles picks a few words to start
+/// from, or answers three short questions. The lines are always theirs.
 /// Every question can be left empty and answered later.
 struct WelcomeQuestions: View {
     let mode: WelcomeMode
 
     private enum Step {
         case values
+        /// Words to pick from.
+        case pick
         /// Finding a principle: a time it was true, what mattered, the words.
         case moment, heart, words
         /// The principles written so far.
@@ -236,7 +239,7 @@ struct WelcomeQuestions: View {
         var part: Int {
             switch self {
             case .values: 0
-            case .moment, .heart, .words, .principles: 1
+            case .pick, .moment, .heart, .words, .principles: 1
             case .season: 2
             case .rhythm: 3
             }
@@ -259,11 +262,8 @@ struct WelcomeQuestions: View {
     @State private var wantsReach = false
     @State private var draft = SeasonDraft()
 
-    @State private var moment = ""
-    @State private var heart = ""
-    @State private var line = ""
-    @State private var name = ""
-    @State private var question = ""
+    @State private var picks = PrinciplePicks()
+    @State private var guide = PrincipleGuide()
 
     @State private var principleSheet: PrincipleSheet?
     @State private var dictation = Dictation()
@@ -284,8 +284,9 @@ struct WelcomeQuestions: View {
                 }
                 .id(step)
                 .safeAreaBar(edge: .top) { topBar }
+                .safeAreaBar(edge: .bottom) { bottomBar }
                 .scrollEdgeEffectStyle(.soft, for: .top)
-                bottomBar
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
             }
         }
         .tint(Theme.tealLabel)
@@ -316,26 +317,28 @@ struct WelcomeQuestions: View {
             page("What matters", "What do you value, in a sentence or two?") {
                 AnswerField(text: $values, dictation: dictation)
             }
+        case .pick:
+            page(store.all.isEmpty ? "Your first principles" : "More principles", "What do you live by?",
+                 detail: "Pick what's true for you. You can say what each one means.") {
+                PrinciplePicker(picks: $picks)
+                Button("Help me find the words") { go(to: .moment) }
+                    .buttonStyle(.outline)
+            }
         case .moment:
-            page(store.all.isEmpty ? "Your first principle" : "Another principle",
-                 "When have you felt most like yourself?",
+            page("In your words", PrincipleGuide.momentQuestion,
                  detail: "Three short questions help you find the words for something you already live by.") {
-                AnswerField(text: $moment, dictation: dictation)
+                AnswerField(text: $guide.moment, dictation: dictation)
             }
         case .heart:
-            page("What mattered", "What were you holding on to that you wouldn't let go of?") {
-                said(moment)
-                AnswerField(text: $heart, dictation: dictation)
+            page("What mattered", PrincipleGuide.heartQuestion) {
+                said(guide.moment)
+                AnswerField(text: $guide.heart, dictation: dictation)
             }
         case .words:
-            page("Your words", "Can you say it in one line?") {
-                said(moment)
-                said(heart)
-                VStack(alignment: .leading, spacing: 22) {
-                    LineField(label: "The line you live by", prompt: "In your own words", text: $line)
-                    LineField(label: "What would you call it?", prompt: "A few words", text: $name)
-                    LineField(label: "What could it ask you on an ordinary day?", prompt: "Optional", text: $question)
-                }
+            page("Your words", PrincipleGuide.wordsQuestion) {
+                said(guide.moment)
+                said(guide.heart)
+                PrincipleWordsFields(guide: $guide)
             }
         case .principles:
             principlesPage
@@ -385,7 +388,7 @@ struct WelcomeQuestions: View {
         page("Your principles", store.all.count == 1 ? "Here's one you live by." : "Here's what you live by.",
              detail: "Open one to reword it. Each practice brings some of them back to you.") {
             if !store.all.isEmpty { principleRows }
-            Button("Find another") { go(to: .moment) }
+            Button("Add another") { go(to: .pick) }
                 .buttonStyle(.outline)
         }
     }
@@ -475,32 +478,41 @@ struct WelcomeQuestions: View {
             }
             Spacer()
             if isFindingPrinciple {
-                Button("Skip") { go(to: store.all.isEmpty ? .season : .principles) }
+                Button("Skip") { go(to: afterPrinciples) }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             }
             Button(nextTitle, action: next)
                 .buttonStyle(.ink)
-                .disabled(step == .words && line.trimmed.isEmpty && name.trimmed.isEmpty)
+                .disabled(step == .words && !guide.canSave)
         }
         .padding()
     }
 
     private var nextTitle: String {
         switch step {
+        case .pick: picks.isEmpty ? "Next" : (picks.names.count == 1 ? "Keep it" : "Keep them")
         case .words: "Keep it"
         case .rhythm: mode == .setup ? "Done" : (draft.isEmpty ? "Start" : "Start the season")
         default: "Next"
         }
     }
 
+    /// Past the principles, showing them first when there are any.
+    private var afterPrinciples: Step { store.all.isEmpty ? .season : .principles }
+
     private func next() {
         switch step {
-        case .values: go(to: store.all.isEmpty ? .moment : .principles)
+        case .values: go(to: store.all.isEmpty ? .pick : .principles)
+        case .pick:
+            picks.save(to: store)
+            picks = PrinciplePicks()
+            go(to: afterPrinciples)
         case .moment: go(to: .heart)
         case .heart: go(to: .words)
         case .words:
-            keepPrinciple()
+            guide.save(to: store)
+            guide = PrincipleGuide()
             go(to: .principles)
         case .principles: go(to: .season)
         case .season: go(to: .rhythm)
@@ -511,11 +523,12 @@ struct WelcomeQuestions: View {
     private func back() {
         switch step {
         case .values: break
-        case .moment: go(to: store.all.isEmpty ? .values : .principles)
+        case .pick: go(to: store.all.isEmpty ? .values : .principles)
+        case .moment: go(to: .pick)
         case .heart: go(to: .moment)
         case .words: go(to: .heart)
         case .principles: go(to: .values)
-        case .season: go(to: store.all.isEmpty ? .moment : .principles)
+        case .season: go(to: store.all.isEmpty ? .pick : .principles)
         case .rhythm: go(to: .season)
         }
     }
@@ -523,25 +536,6 @@ struct WelcomeQuestions: View {
     private func go(to next: Step) {
         dictation.release()
         step = next
-    }
-
-    /// Saves the principle in the person's words. What they said on the way
-    /// there is kept with it, and comes back when they practice it.
-    private func keepPrinciple() {
-        let title = name.trimmed.isEmpty ? line.trimmed : name.trimmed
-        let origin = [moment.trimmed, heart.trimmed].filter { !$0.isEmpty }.joined(separator: "\n")
-        store.save(Principle(
-            id: UUID().uuidString,
-            number: store.all.count + 1,
-            title: title,
-            line: name.trimmed.isEmpty ? "" : line.trimmed,
-            note: origin.isEmpty ? nil : origin,
-            questions: question.trimmed.isEmpty ? [] : [question.trimmed]))
-        moment = ""
-        heart = ""
-        line = ""
-        name = ""
-        question = ""
     }
 
     private func finish() {
