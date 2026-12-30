@@ -52,7 +52,7 @@ struct PracticeView: View {
         .onDisappear { dictation.release() }
         .tint(Theme.tealLabel)
         #if os(macOS)
-        .frame(minWidth: 560, minHeight: 620)
+        .frame(minWidth: 560, minHeight: 560)
         #endif
     }
 

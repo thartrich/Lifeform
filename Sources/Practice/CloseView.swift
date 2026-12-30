@@ -81,7 +81,7 @@ struct CloseView: View {
         }
         .onDisappear { dictation.release() }
         #if os(macOS)
-        .frame(minWidth: 560, minHeight: 680)
+        .frame(minWidth: 560, minHeight: 560)
         #endif
     }
 

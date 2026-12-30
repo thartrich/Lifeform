@@ -29,7 +29,7 @@ struct WelcomeView: View {
         .tint(Theme.tealLabel)
         .animation(.easeInOut(duration: 0.35), value: showsIntro)
         #if os(macOS)
-        .frame(minWidth: 560, minHeight: 680)
+        .frame(minWidth: 560, minHeight: 560)
         #endif
     }
 }
@@ -69,12 +69,9 @@ struct IntroView: View {
         switch page {
         case 0:
             VStack(alignment: .leading, spacing: 20) {
-                Image("MenuBarIcon")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 120)
-                    .foregroundStyle(Theme.ink)
+                LifeformMark()
+                    .fill(Theme.ink)
+                    .frame(width: 120, height: 120 / LifeformMark.aspectRatio)
                     .padding(.vertical, 28)
                     .accessibilityHidden(true)
                 Text("What it's for").eyebrow()
@@ -217,7 +214,7 @@ struct WelcomeQuestions: View {
         .onDisappear { dictation.release() }
         .sheet(item: $principleSheet) { PrincipleSheetView(sheet: $0) }
         #if os(macOS)
-        .frame(minWidth: 560, minHeight: 680)
+        .frame(minWidth: 560, minHeight: 560)
         #endif
     }
 

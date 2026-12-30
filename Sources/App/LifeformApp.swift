@@ -37,7 +37,8 @@ struct LifeformApp: App {
             RootView()
         }
         .modelContainer(container)
-        .defaultSize(width: 960, height: 790)
+        .defaultSize(width: 1040, height: 790)
+        .windowResizability(.contentMinSize)
 
         // The menu bar icon keeps the app reachable after the window is closed,
         // and lets the unlock nudge reopen the window.
@@ -61,6 +62,15 @@ struct LifeformApp: App {
 }
 
 #if os(macOS)
+/// The smallest the main window can be dragged, sidebar included. Matches
+/// Apple's Music app, which stops at 980 by 600.
+enum MacWindow {
+    static let minWidth: CGFloat = 980
+    static let minHeight: CGFloat = 600
+    /// The title bar's share of the height, which SwiftUI doesn't count.
+    static let titleBar: CGFloat = 52
+}
+
 /// The rows of the Mac sidebar.
 enum AppSection: String, CaseIterable, Identifiable {
     case today, season, log, insights
@@ -120,7 +130,7 @@ struct RootView: View {
                 Label(section.title, systemImage: section.symbol)
                     .tag(section)
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 260)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 208, max: 280)
             .safeAreaInset(edge: .bottom) {
                 SettingsLink { Label("Settings", systemImage: "gearshape") }
                     .buttonStyle(.borderless)
@@ -136,8 +146,9 @@ struct RootView: View {
                 case .insights: InsightsView()
                 }
             }
-            .frame(minWidth: 480, minHeight: 480)
+            .frame(minWidth: 480)
         }
+        .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight - MacWindow.titleBar)
     }
     #else
     /// iPhone and iPad keep the tab bar.
@@ -234,6 +245,17 @@ struct NativeWindowAnimation: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             window?.animationBehavior = .documentWindow
+            // A window size saved before the minimum existed grows to meet it.
+            DispatchQueue.main.async { [weak self] in
+                guard let window = self?.window else { return }
+                var frame = window.frame
+                guard frame.width < MacWindow.minWidth || frame.height < MacWindow.minHeight else { return }
+                let top = frame.maxY
+                frame.size.width = max(frame.width, MacWindow.minWidth)
+                frame.size.height = max(frame.height, MacWindow.minHeight)
+                frame.origin.y = top - frame.height
+                window.setFrame(window.constrainFrameRect(frame, to: window.screen), display: true)
+            }
         }
     }
 }
@@ -244,7 +266,7 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image("MenuBarIcon")
+        Image(nsImage: LifeformMark.menuBarImage)
             .renderingMode(.template)
             .onReceive(NotificationCenter.default.publisher(for: .openMainWindow)) { _ in
                 openWindow(id: "main")

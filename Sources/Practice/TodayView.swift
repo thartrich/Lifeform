@@ -58,11 +58,10 @@ struct TodayView: View {
                     AppState.shared.sheet = .practice
                 } label: {
                     HStack(spacing: 10) {
-                        Image("MenuBarIcon")
-                            .renderingMode(.template)
-                            .resizable()
-                            .scaledToFit()
+                        LifeformMark()
+                            .fill(.white)
                             .frame(width: 32, height: 32)
+                            .accessibilityHidden(true)
                         Text("Begin")
                     }
                 }
