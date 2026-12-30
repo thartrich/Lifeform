@@ -23,7 +23,10 @@ struct TodayView: View {
     @AppStorage(SettingsKey.suggestionsQuietUntil) private var quietUntil = 0.0
     @AppStorage(SettingsKey.todayDraft) private var text = ""
 
+    @Bindable private var state = AppState.shared
     @State private var place: Place?
+    /// Words sent just now, which a clear guess may take straight to their place.
+    @State private var justSent: PersistentIdentifier?
     @State private var kept: Kept?
     @State private var showsCare = false
     @State private var dictation = Dictation()
@@ -47,6 +50,12 @@ struct TodayView: View {
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     /// Words that were sent and haven't been given a place.
     private var waiting: Note? { notes.first { $0.keptAt == nil } }
+    /// The page a question is showing for.
+    private var asking: Note? { notes.first { $0.isUnderway && $0.persistentModelID == state.asking } }
+    /// The one that has waited longest since its day.
+    private var ready: Note? {
+        notes.filter { $0.isReady() }.min { ($0.askAt ?? .distantFuture) < ($1.askAt ?? .distantFuture) }
+    }
     private var places: [Place] {
         let canChange = !(season?.commitment.trimmed ?? "").isEmpty
         return Place.allCases.filter { $0 != .form || canChange }
@@ -58,9 +67,11 @@ struct TodayView: View {
                 VStack(spacing: 22) {
                     greeting
                     if showsCare { CareCard { showsCare = false } }
-                    if let waiting { card(waiting) } else { field }
+                    if let waiting { card(waiting) } else if let asking { questions(asking) } else { field }
                     practice.simultaneousGesture(leave)
-                    if waiting == nil, let suggestion { moment(suggestion).simultaneousGesture(leave) }
+                    if waiting == nil, asking == nil {
+                        if let ready { pickUp(ready) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
+                    }
                 }
                 .frame(maxWidth: 620)
                 .padding(24)
@@ -146,10 +157,19 @@ struct TodayView: View {
             }
             .id(looks)
             if let kept {
-                HStack(spacing: 8) {
+                HStack(spacing: 12) {
                     Text(kept.message).foregroundStyle(.secondary)
+                    if let keepGoing = kept.keepGoing {
+                        Button("Keep going with this") {
+                            self.kept = nil
+                            keepGoing()
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.tealLabel)
+                    }
                     if let undo = kept.undo {
                         Button("Undo") {
+                            justSent = nil
                             undo()
                             self.kept = nil
                         }
@@ -189,15 +209,26 @@ struct TodayView: View {
     private func send() {
         let words = text.trimmed
         guard !words.isEmpty else { return }
-        context.insert(Note(words))
+        let note = Note(words)
+        context.insert(note)
         try? context.save()
+        // The name it has once it's saved.
+        justSent = note.persistentModelID
         showsCare = Care.isNeeded(for: words)
         kept = nil
         text = ""
     }
 
     private func card(_ note: Note) -> some View {
-        PlaceCard(note: note, season: season, place: place, places: places) { result in
+        PlaceCard(note: note, season: season, place: place, places: places, canSettle: justSent == note.persistentModelID) {
+            place = nil
+            // Words that may mean danger get help and a page, never a question.
+            if Care.isNeeded(for: note.text) {
+                kept = Kept(message: "It has its own page now.")
+            } else {
+                state.asking = note.persistentModelID
+            }
+        } kept: { result in
             kept = result
             place = nil
         } edit: {
@@ -215,6 +246,37 @@ struct TodayView: View {
             }
         }
         .id(note.persistentModelID)
+    }
+
+    // MARK: Keeping going
+
+    private func questions(_ note: Note) -> some View {
+        QuestionCard(note: note, change: {
+            justSent = nil
+            note.stopBeingPage()
+            note.keptAt = nil
+            try? context.save()
+            state.asking = nil
+        }, done: { needsCare in
+            state.asking = nil
+            if needsCare { showsCare = true } else { state.openPage(note) }
+        })
+        .id(note.persistentModelID)
+    }
+
+    private func pickUp(_ note: Note) -> some View {
+        PickUpCard(note: note) {
+            kept = nil
+            withAnimation { state.asking = note.persistentModelID }
+        } pass: {
+            withAnimation {
+                note.pass()
+                kept = Kept(message: note.areas.isEmpty
+                            ? "It's on its page whenever you want it."
+                            : "It's on \(AreaStore.shared.names(of: note.areas)) whenever you want it.")
+            }
+            try? context.save()
+        }
     }
 
     // MARK: The practice
@@ -235,7 +297,7 @@ struct TodayView: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             } else if !nextIntention.isEmpty {
-                Quoted(words: nextIntention, note: "Waiting from your workbook")
+                Quoted(words: nextIntention, note: "Waiting for your next practice")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

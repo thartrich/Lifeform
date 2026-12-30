@@ -66,6 +66,7 @@ enum Placer {
             let reply = try await ask(question(said, places: places, areas: areas, commitment: season?.commitment.trimmed ?? ""))
             if var guess = Guess.read(reply, places: places, areas: areas) {
                 if guess.place == .activity { guess.activityID = await activity(for: said) }
+                guess.isClear = guess.area != nil && (guess.place == .page || guess.place == .note)
                 return .success(guess)
             }
             miss = Miss(unreadable: reply)
@@ -88,12 +89,13 @@ enum Placer {
     }
 
     private static func question(_ said: String, places: [Place], areas: [Guess.Option], commitment: String) -> String {
-        var kinds = ["note = a thought, a plan, something to do, something that happened. Use this for most texts."]
+        var kinds = ["keep = something they want to start, reach, change or work on over time, such as a goal",
+                     "note = something that happened, a passing thought or one small thing to do"]
         kinds.append("line = one lasting sentence for how a part of life should be")
         if places.contains(.form) { kinds.append("change = the commitment is too much, too little or no longer fits") }
         kinds.append("activity = stuck, torn or unsure, and wants to work it out")
 
-        var examples = ["\"I should call my brother back\" is note", "\"Slow weekends, with the phone in a drawer\" is line"]
+        var examples = ["\"I'd like to start painting again\" is keep", "\"I should call my brother back\" is note", "\"Slow weekends, with the phone in a drawer\" is line"]
         if places.contains(.form) { examples.append("\"Every morning is too much right now\" is change") }
         examples.append("\"I can't decide what to say no to\" is activity")
 

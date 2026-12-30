@@ -28,7 +28,9 @@ struct AreaView: View {
 
     private var name: String { areas.name(of: area) }
     private var season: Season? { seasons.first { $0.endedAt == nil } }
-    private var touched: [LogItem] { LogItem.all(entries, notes).filter { $0.areas.contains(area) } }
+    private var touched: [LogItem] { LogItem.all(entries, notes.filter { !$0.isUnderway && !$0.isResting }).filter { $0.areas.contains(area) } }
+    private var underway: [Note] { notes.filter { $0.isUnderway && $0.areas.contains(area) } }
+    private var resting: [Note] { notes.filter { $0.isResting && $0.areas.contains(area) } }
     private var kept: [WorkbookPage] { pages.filter { $0.keptAt != nil && $0.activity.area == area } }
 
     var body: some View {
@@ -49,7 +51,9 @@ struct AreaView: View {
                     line
                 }
                 if let season { thisSeason(season) }
+                if !underway.isEmpty { pages("Under way", underway) }
                 if !touched.isEmpty { lately }
+                if !resting.isEmpty { pages("Resting", resting) }
                 if !kept.isEmpty { workbook }
                 if !ideas.isEmpty { activities }
             }
@@ -129,6 +133,15 @@ struct AreaView: View {
                     try? context.save()
                 }
                 .buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
+        }
+    }
+
+    private func pages(_ title: String, _ notes: [Note]) -> some View {
+        section(title) {
+            ForEach(notes) { note in
+                NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }
+                    .buttonStyle(.plain)
             }
         }
     }

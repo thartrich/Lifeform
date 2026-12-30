@@ -12,9 +12,88 @@ final class Note {
     /// What it's about, if they said.
     var areas: [String] = []
 
+    // Everything below is for a note that became something to keep going with.
+    // It's all empty on any other note, and on notes from earlier versions.
+
+    /// When it became a page of its own. nil for a plain note.
+    var pageSince: Date?
+    /// The answers, encoded.
+    private var saidData: Data?
+    /// The one small step. A new one takes its place.
+    var step: String = ""
+    /// The day Today brings it back. nil leaves it waiting on its page.
+    var askAt: Date?
+    /// How often Today offered it since it was last picked up.
+    var passes: Int = 0
+    var restingSince: Date?
+    var finishedAt: Date?
+    /// An answer that's typed and not kept yet.
+    var draft: String = ""
+
     init(_ text: String, createdAt: Date = Date()) {
         self.text = text
         self.createdAt = createdAt
+    }
+
+    /// Oldest first.
+    var said: [Said] {
+        get { saidData.flatMap { try? JSONDecoder().decode([Said].self, from: $0) } ?? [] }
+        set { saidData = try? JSONEncoder().encode(newValue) }
+    }
+}
+
+/// A note that became a page: first words, answers and one small step.
+extension Note {
+    var isPage: Bool { pageSince != nil }
+    var isUnderway: Bool { isPage && restingSince == nil && finishedAt == nil }
+    var isResting: Bool { isPage && restingSince != nil && finishedAt == nil }
+
+    /// "Under way since December 30"
+    var standing: String {
+        func since(_ words: String, _ date: Date) -> String { "\(words) \(date.formatted(.dateTime.month(.wide).day()))" }
+        if let finishedAt { return since("Finished", finishedAt) }
+        if let restingSince { return since("Resting since", restingSince) }
+        return since("Under way since", pageSince ?? createdAt)
+    }
+
+    var nextAsk: Ask { Ask.next(after: said.last?.ask) }
+
+    func keepGoing() {
+        if keptAt == nil { keptAt = Date() }
+        if pageSince == nil { pageSince = Date() }
+        restingSince = nil
+        finishedAt = nil
+        passes = 0
+    }
+
+    /// Back to a plain note. What was said stays with it.
+    func stopBeingPage() {
+        pageSince = nil
+        askAt = nil
+        draft = ""
+    }
+
+    /// Keeps an answer. Picking it up settles whatever day it was waiting for.
+    func answer(_ words: String, to ask: Ask, question: String, again: AskAgain) {
+        said.append(Said(ask: ask, question: question, text: words))
+        draft = ""
+        passes = 0
+        askAt = nil
+        guard ask.isStep else { return }
+        step = words
+        askAt = again.date()
+    }
+
+    /// Ready to come back on Today. After three passes it stays on its page.
+    func isReady(_ now: Date = Date()) -> Bool {
+        guard isUnderway, passes < 3, let askAt else { return false }
+        return askAt <= now
+    }
+
+    /// Not today, so tomorrow at the earliest.
+    func pass(_ now: Date = Date(), calendar: Calendar = .current) {
+        passes += 1
+        askAt = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
     }
 }
 

@@ -109,7 +109,7 @@ struct PracticeView: View {
                     .lineSpacing(4)
                 AnswerField(text: $intention, dictation: dictation)
                 if !nextIntention.isEmpty && intention == nextIntention {
-                    Text("From your workbook. Change it if you like.")
+                    Text("You carried this here. Change it if you like.")
                         .font(.lfCaption)
                         .foregroundStyle(.secondary)
                 }

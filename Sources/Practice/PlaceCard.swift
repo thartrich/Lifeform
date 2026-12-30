@@ -5,6 +5,8 @@ import SwiftUI
 struct Kept {
     let message: String
     var undo: (() -> Void)?
+    /// Only for a note, which can become more.
+    var keepGoing: (() -> Void)?
 }
 
 /// Their words, exactly as they said them, and where they could go. Apple
@@ -14,6 +16,11 @@ struct PlaceCard: View {
     let note: Note
     let season: Season?
     let places: [Place]
+    /// Just sent, so a clear guess can take it straight there. Never for words
+    /// they've taken back or left waiting.
+    let canSettle: Bool
+    /// It's a page now, and the first question comes next.
+    let begin: () -> Void
     let kept: (Kept) -> Void
     let edit: () -> Void
     /// The commitment and the activities open on screens of their own.
@@ -43,11 +50,13 @@ struct PlaceCard: View {
         case missed(Miss)
     }
 
-    init(note: Note, season: Season?, place: Place?, places: [Place], kept: @escaping (Kept) -> Void, edit: @escaping () -> Void,
+    init(note: Note, season: Season?, place: Place?, places: [Place], canSettle: Bool, begin: @escaping () -> Void, kept: @escaping (Kept) -> Void, edit: @escaping () -> Void,
          changeForm: @escaping () -> Void, start: @escaping (Activity) -> Void) {
         self.note = note
         self.season = season
         self.places = places
+        self.canSettle = canSettle
+        self.begin = begin
         self.kept = kept
         self.edit = edit
         self.changeForm = changeForm
@@ -57,9 +66,18 @@ struct PlaceCard: View {
         _areas = State(initialValue: note.areas)
     }
 
+    private var keepTitle: String {
+        switch place {
+        case .form, .activity: "Open it"
+        case .page: "Begin"
+        default: "Keep it"
+        }
+    }
+
     private var isReady: Bool {
         switch place {
         case nil: false
+        case .page: !areas.isEmpty
         case .note, .form: true
         case .line: !lineAreas.isEmpty
         case .activity: activity != nil
@@ -78,7 +96,7 @@ struct PlaceCard: View {
                 }
             }
             HStack(spacing: 10) {
-                Button(place == .form || place == .activity ? "Open it" : "Keep it", action: keep)
+                Button(keepTitle, action: keep)
                     .buttonStyle(.ink)
                     .disabled(!isReady)
                 Button("Edit", action: edit).buttonStyle(.outline)
@@ -169,9 +187,13 @@ struct PlaceCard: View {
         place = guess.place
         if let area = guess.area {
             if guess.place == .line, lineAreas.isEmpty { lineAreas = [area] }
-            if guess.place == .note, areas.isEmpty { areas = [area] }
+            if guess.place == .note || guess.place == .page, areas.isEmpty { areas = [area] }
         }
         if activity == nil { activity = suggested }
+        if canSettle, guess.isClear, isReady {
+            keep()
+            return
+        }
         reading = .guessed(guess.place.looksLike(area: guess.area.map { AreaStore.shared.name(of: $0) },
                                                  activity: suggested?.title))
     }
@@ -204,6 +226,8 @@ struct PlaceCard: View {
     @ViewBuilder
     private func more(_ option: Place) -> some View {
         switch option {
+        case .page:
+            under("Which part of life is it for?") { AreaPicker(selection: $areas) }
         case .note:
             under("What is it about? Leave it open if you like.") { AreaPicker(selection: $areas) }
         case .line:
@@ -261,6 +285,7 @@ struct PlaceCard: View {
 
     private func keep() {
         switch place {
+        case .page: keepPage()
         case .note: keepNote()
         case .line: keepLine()
         case .form: changeForm()
@@ -269,17 +294,33 @@ struct PlaceCard: View {
         }
     }
 
+    private func keepPage() {
+        note.areas = areas
+        note.keepGoing()
+        try? context.save()
+        Reminders.shared.markHere()
+        begin()
+    }
+
     private func keepNote() {
         note.areas = areas
         note.keptAt = Date()
         try? context.save()
         Reminders.shared.markHere()
-        kept(Kept(message: "Kept in your Log.") {
+        // Read now: this card is gone by the time either is tapped.
+        let (note, context, begin) = (note, context, begin)
+        let names = AreaStore.shared.names(of: areas)
+        kept(Kept(message: names.isEmpty ? "Kept in your Log." : "Kept in your Log, under \(names).", undo: {
             // It may have been deleted from the Log since.
             guard !note.isDeleted, note.modelContext != nil else { return }
             note.keptAt = nil
             try? context.save()
-        })
+        }, keepGoing: {
+            guard !note.isDeleted, note.modelContext != nil else { return }
+            note.keepGoing()
+            try? context.save()
+            begin()
+        }))
     }
 
     private func keepLine() {

@@ -1,0 +1,94 @@
+import Foundation
+
+/// The questions for something someone wants to keep going with. Lifeform asks
+/// and never answers.
+///
+/// This is the place to reword them. The first in each list is asked, and
+/// "A different question" moves on to the next. Pages keep the question that
+/// was asked, so changing one here leaves what's already written as it was.
+/// The raw names are saved, so they never change.
+enum Ask: String, Codable, CaseIterable {
+    case want, behind, before, step, how, fit
+    /// What they want to remember, when they finish. It isn't asked in turn.
+    case remember
+
+    var questions: [String] {
+        switch self {
+        case .want: ["What would you like to be able to do?", "What would be different if this went well?"]
+        case .behind: ["What's behind that?", "Why does that matter to you now?"]
+        case .before: ["When did you last have that?", "What did it feel like?"]
+        case .step: ["What small piece of this could you have this week?", "What's the smallest version that still counts?"]
+        case .how: ["How did it go?", "What did you notice?"]
+        case .fit: ["What would fit a day like that?", "What would make it easier?", "What's the next small step?"]
+        case .remember: ["What do you want to remember from this?"]
+        }
+    }
+
+    /// The answer becomes the page's next small step.
+    var isStep: Bool { self == .step || self == .fit }
+
+    /// What they want, what's behind it, when they had it before, then one
+    /// small step. After that, how it went and what comes next, in turn.
+    static func next(after last: Ask?) -> Ask {
+        switch last {
+        case nil: .want
+        case .want: .behind
+        case .behind: .before
+        case .before: .step
+        case .step, .fit: .how
+        case .how: .fit
+        case .remember: .step
+        }
+    }
+
+    /// Enough for one sitting. The next question waits on the page.
+    static let sitting = 4
+
+    /// True when someone says they don't know and nothing more. Then it stops
+    /// asking. Anything longer is an answer, and it's kept.
+    static func isUnsure(_ words: String) -> Bool {
+        var plain = words.lowercased().replacingOccurrences(of: "’", with: "'")
+            .split { !($0.isLetter || $0 == "'") }.joined(separator: " ")
+        for ending in [" yet", " right now", " really", " honestly"] where plain.hasSuffix(ending) {
+            plain.removeLast(ending.count)
+        }
+        return ["i don't know", "don't know", "i dont know", "dont know", "i really don't know", "idk", "dunno", "i dunno",
+                "not sure", "i'm not sure", "im not sure", "no idea", "i have no idea"].contains(plain)
+    }
+}
+
+/// One answer on a page, with the question as it was asked.
+struct Said: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var date = Date()
+    var ask: Ask
+    var question: String
+    var text: String
+}
+
+/// When Today brings a page back.
+enum AskAgain: String, CaseIterable, Identifiable {
+    case sunday, week, never
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .sunday: "On Sunday"
+        case .week: "In a week"
+        case .never: "I'll come to it"
+        }
+    }
+
+    /// The start of that day. "On Sunday" is always one still to come.
+    func date(from now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        let today = calendar.startOfDay(for: now)
+        switch self {
+        case .sunday:
+            return calendar.nextDate(after: today, matching: DateComponents(weekday: 1), matchingPolicy: .nextTime)
+                .map(calendar.startOfDay)
+        case .week: return calendar.date(byAdding: .day, value: 7, to: today)
+        case .never: return nil
+        }
+    }
+}

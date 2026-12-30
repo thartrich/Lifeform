@@ -69,8 +69,14 @@ struct LifeView: View {
 
     @State private var areas = AreaStore.shared
     @State private var places = LifePlaces.shared
+    @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
     @State private var adding = false
     @State private var newName = ""
+
+    /// Pages no area shows, so none can go missing.
+    private var unplaced: [Note] {
+        notes.filter { note in (note.isUnderway || note.isResting) && !note.areas.contains(where: areas.all.contains) }
+    }
 
     var body: some View {
         ScrollView {
@@ -96,6 +102,15 @@ struct LifeView: View {
                             .buttonStyle(.plain)
                     }
                     Rectangle().fill(Theme.line).frame(height: 1)
+                }
+                if !unplaced.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Under way, without an area").eyebrow()
+                        ForEach(unplaced) { note in
+                            NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }
+                                .buttonStyle(.plain)
+                        }
+                    }
                 }
                 Button("Add an area") {
                     newName = ""

@@ -6,6 +6,8 @@ struct Guess: Equatable {
     var place: Place
     var area: String?
     var activityID: String?
+    /// Clear enough to go there without asking. It can still be changed.
+    var isClear = false
 
     /// A name the model can answer with, and what it stands for here.
     struct Option {
@@ -23,7 +25,7 @@ struct Guess: Equatable {
         guard let word = tokens(said).first(where: { word in places.contains { $0.keyword == word } }),
               let place = places.first(where: { $0.keyword == word }) else { return nil }
         let area = value(of: "area", in: reply).flatMap { pick($0, from: areas) }
-        return Guess(place: place, area: place == .note || place == .line ? area : nil)
+        return Guess(place: place, area: [.page, .note, .line].contains(place) ? area : nil)
     }
 
     /// The option an answer names: exactly, or as whole words in a few more.
@@ -112,6 +114,7 @@ extension Place {
     /// The one word the model answers with.
     var keyword: String {
         switch self {
+        case .page: "keep"
         case .note: "note"
         case .line: "line"
         case .form: "change"
@@ -122,6 +125,7 @@ extension Place {
     /// Finishes "Looks like ___."
     func looksLike(area: String?, activity: String?) -> String {
         switch self {
+        case .page: area.map { "something to keep going with, on \($0)" } ?? "something to keep going with"
         case .note: area.map { "a note about \($0)" } ?? "a note"
         case .line: area.map { "a line for \($0)" } ?? "a line for a part of your life"
         case .form: "a change to your commitment"

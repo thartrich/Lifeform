@@ -2,12 +2,13 @@ import SwiftUI
 
 /// Where someone's words can go.
 enum Place: String, CaseIterable, Identifiable {
-    case note, line, form, activity
+    case page, note, line, form, activity
 
     var id: Self { self }
 
     var title: String {
         switch self {
+        case .page: "Something to keep going with"
         case .note: "A note in your Log"
         case .line: "Your line for a part of life"
         case .form: "A change to your commitment"
@@ -17,7 +18,8 @@ enum Place: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .note: "With today's date"
+        case .page: "Its own page, and a question to begin"
+        case .note: "Kept as it is, with no questions"
         case .line: "On My designed life"
         case .form: "Opens Change its form, with this as the reason"
         case .activity: "With your words on the first card"
@@ -26,6 +28,7 @@ enum Place: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .page: "arrow.right.circle"
         case .note: "book.closed"
         case .line: "circle.grid.cross"
         case .form: "leaf"

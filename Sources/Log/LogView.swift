@@ -145,7 +145,8 @@ struct LogItemView: View {
     var body: some View {
         switch item {
         case .entry(let entry): EntryDetailView(entry: entry)
-        case .note(let note): NoteView(note: note)
+        case .note(let note):
+            if note.isPage { ThoughtView(note: note) } else { NoteView(note: note) }
         }
     }
 }
@@ -153,10 +154,16 @@ struct LogItemView: View {
 struct NoteRow: View {
     let note: Note
 
+    private var kind: String {
+        if note.isUnderway { return ", under way" }
+        if note.isPage { return note.isResting ? ", resting" : ", finished" }
+        return ", note"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(note.createdAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + ", note")
+                Text(note.createdAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + kind)
                     .eyebrow()
                 Spacer(minLength: 12)
                 AreaDots(areas: note.areas)
@@ -186,6 +193,15 @@ struct NoteView: View {
                         note.areas = $0
                         try? context.save()
                     })
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Is there more to it?").font(.lfBodyMedium)
+                    Button("Keep going with this") {
+                        note.keepGoing()
+                        try? context.save()
+                    }
+                    .buttonStyle(.outline)
+                    Text("It gets its own page, and a question to begin.").font(.lfCallout).foregroundStyle(.secondary)
                 }
             }
             .column()

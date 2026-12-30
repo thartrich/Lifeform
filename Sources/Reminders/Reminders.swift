@@ -98,6 +98,16 @@ final class AppState {
         section = .life
     }
 
+    /// The page Today is asking about, held here so it's still there after a
+    /// look at another part of the app.
+    var asking: PersistentIdentifier?
+
+    /// Goes to the page of something they keep going with.
+    func openPage(_ note: Note) {
+        openLife(note.areas.first)
+        lifePath.append(.log(.note(note)))
+    }
+
     func openWorkbook(_ area: String?) {
         workbookArea = area
         section = .workbook
