@@ -218,7 +218,7 @@ struct IntroRow<Mark: View>: View {
     }
 }
 
-/// The questions: what you value, a principle you live by, the season you're
+/// The questions: your name and photo, what you value, a principle you live by, the season you're
 /// in, then your rhythm. A person without principles picks a few words to start
 /// from, or answers three short questions. The lines are always theirs.
 /// Every question can be left empty and answered later.
@@ -226,7 +226,7 @@ struct WelcomeQuestions: View {
     let mode: WelcomeMode
 
     private enum Step {
-        case values
+        case you, values
         /// Words to pick from.
         case pick
         /// Finding a principle: a time it was true, what mattered, the words.
@@ -235,13 +235,14 @@ struct WelcomeQuestions: View {
         case principles
         case season, rhythm
 
-        /// Which of the four dots it belongs to.
+        /// Which of the five dots it belongs to.
         var part: Int {
             switch self {
-            case .values: 0
-            case .pick, .moment, .heart, .words, .principles: 1
-            case .season: 2
-            case .rhythm: 3
+            case .you: 0
+            case .values: 1
+            case .pick, .moment, .heart, .words, .principles: 2
+            case .season: 3
+            case .rhythm: 4
             }
         }
     }
@@ -255,8 +256,9 @@ struct WelcomeQuestions: View {
     @AppStorage(SettingsKey.reachOut) private var savedReachOut = false
     @AppStorage(SettingsKey.onboarded) private var onboarded = false
 
-    @State private var step: Step = .values
+    @State private var step: Step = .you
     @State private var isFilled = false
+    @State private var profile = ProfileDraft()
     @State private var values = ""
     @State private var rhythm: Rhythm = .daily
     @State private var wantsReach = false
@@ -304,6 +306,7 @@ struct WelcomeQuestions: View {
         guard !isFilled else { return }
         isFilled = true
         guard mode != .tryAsNew else { return }
+        profile = ProfileDraft(.shared)
         values = savedValues
         rhythm = savedRhythm
         wantsReach = savedReachOut
@@ -313,6 +316,12 @@ struct WelcomeQuestions: View {
     @ViewBuilder
     private var content: some View {
         switch step {
+        case .you:
+            page("You", "What should Lifeform call you?",
+                 detail: "Your name and a photo, if you like. They're kept with the app on this device.") {
+                LineField(label: "Name", prompt: "What you like to be called", text: $profile.name)
+                PhotoField(name: profile.name, photo: $profile.photo)
+            }
         case .values:
             page("What matters", "What do you value, in a sentence or two?") {
                 AnswerField(text: $values, dictation: dictation)
@@ -442,7 +451,7 @@ struct WelcomeQuestions: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 Spacer()
-                ProgressDots(current: step.part, total: 4)
+                ProgressDots(current: step.part, total: 5)
                 Spacer()
                 Color.clear.frame(width: 24, height: 24)
             }
@@ -461,7 +470,7 @@ struct WelcomeQuestions: View {
 
     private var bottomBar: some View {
         HStack(spacing: 20) {
-            if step != .values {
+            if step != .you {
                 Button("Back", action: back)
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
@@ -493,6 +502,7 @@ struct WelcomeQuestions: View {
 
     private func next() {
         switch step {
+        case .you: go(to: .values)
         case .values: go(to: store.all.isEmpty ? .pick : .principles)
         case .pick:
             picks.save(to: store)
@@ -512,7 +522,8 @@ struct WelcomeQuestions: View {
 
     private func back() {
         switch step {
-        case .values: break
+        case .you: break
+        case .values: go(to: .you)
         case .pick: go(to: store.all.isEmpty ? .values : .principles)
         case .moment: go(to: .pick)
         case .heart: go(to: .moment)
@@ -534,6 +545,7 @@ struct WelcomeQuestions: View {
             dismiss()
             return
         }
+        ProfileStore.shared.save(profile)
         savedValues = values.trimmed
         savedRhythm = rhythm
         if mode == .setup, let openSeason {

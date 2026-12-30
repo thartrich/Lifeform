@@ -77,6 +77,7 @@ enum PreviewData {
 #Preview("Evening close") { CloseView(entry: PreviewData.sampleEntry).modelContainer(PreviewData.container) }
 #Preview("Season") { SeasonView().modelContainer(PreviewData.container) }
 #Preview("Welcome") { WelcomeView(mode: .tryAsNew).modelContainer(PreviewData.container) }
+#Preview("Profile") { ProfileSheetView().modelContainer(PreviewData.container) }
 #Preview("Workbook") { WorkbookView().modelContainer(PreviewData.container) }
 #Preview("Log") { LogView().modelContainer(PreviewData.container) }
 #Preview("Entry") { NavigationStack { EntryDetailView(entry: PreviewData.sampleEntry) }.modelContainer(PreviewData.container) }

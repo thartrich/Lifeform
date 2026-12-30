@@ -16,6 +16,7 @@ struct TodayView: View {
     @State private var openedActivity: ActivityStart?
     #if os(iOS)
     @State private var showsSettings = false
+    @State private var showsProfile = false
     #endif
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
@@ -37,6 +38,14 @@ struct TodayView: View {
             .sheet(item: $principleSheet) { PrincipleSheetView(sheet: $0) }
             #if os(iOS)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showsProfile = true } label: {
+                        Avatar(name: ProfileStore.shared.name, photo: ProfileStore.shared.photo, size: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ProfileStore.shared.isEmpty ? "Create profile" : "Profile")
+                }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .primaryAction) {
                     Button("Settings", systemImage: "gearshape") { showsSettings = true }
                 }
@@ -46,6 +55,7 @@ struct TodayView: View {
         .sheet(item: $openedActivity) { ActivityView(start: $0) }
         #if os(iOS)
         .background { Color.clear.sheet(isPresented: $showsSettings) { SettingsView() } }
+        .background { Color.clear.sheet(isPresented: $showsProfile) { ProfileSheetView() } }
         #endif
     }
 

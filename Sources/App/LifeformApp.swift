@@ -124,6 +124,7 @@ struct RootView: View {
 
     #if os(macOS)
     @State private var section: AppSection? = .today
+    @State private var showsProfile = false
 
     /// The Mac moves between sections in a sidebar.
     private var layout: some View {
@@ -134,10 +135,7 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 208, max: 280)
             .safeAreaInset(edge: .bottom) {
-                SettingsLink { Label("Settings", systemImage: "gearshape") }
-                    .buttonStyle(.borderless)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+                profileRow
             }
         } detail: {
             Group {
@@ -152,6 +150,30 @@ struct RootView: View {
             .frame(minWidth: 480)
         }
         .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight - MacWindow.titleBar)
+    }
+
+    /// The person at the foot of the sidebar, with Settings beside them.
+    private var profileRow: some View {
+        let profile = ProfileStore.shared
+        return HStack(spacing: 8) {
+            Button { showsProfile = true } label: {
+                HStack(spacing: 10) {
+                    Avatar(name: profile.name, photo: profile.photo)
+                    Text(profile.isEmpty ? "Create profile" : (profile.name.isEmpty ? "Profile" : profile.name))
+                        .lineLimit(1)
+                        .foregroundStyle(Theme.ink)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            SettingsLink { Label("Settings", systemImage: "gearshape") }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Settings")
+        }
+        .padding(16)
+        .sheet(isPresented: $showsProfile) { ProfileSheetView() }
     }
     #else
     /// iPhone and iPad keep the tab bar. Five tabs is all an iPhone shows, so
