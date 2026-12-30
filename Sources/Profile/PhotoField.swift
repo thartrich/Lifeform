@@ -1,4 +1,6 @@
+#if os(iOS)
 import PhotosUI
+#endif
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -14,9 +16,13 @@ struct PhotoField: View {
         let crop: PhotoCrop
     }
 
+    #if os(macOS)
     @State private var isChoosingFile = false
+    @State private var needsPermission = false
+    #else
     @State private var isPicking = false
     @State private var picked: PhotosPickerItem?
+    #endif
     @State private var isTargeted = false
     @State private var placing: Placing?
     /// The load that counts. A newer one takes over.
@@ -40,19 +46,22 @@ struct PhotoField: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.tealLabel)
                 }
-                if failed {
-                    note("That couldn't be opened as a photo. Try another.")
-                } else if photo == nil {
-                    #if os(macOS)
+                if failed { note("That couldn't be opened as a photo. Try another.") }
+                #if os(macOS)
+                if needsPermission {
+                    note("Lifeform can't open files yet. In Xcode, select the Lifeform target, then Signing & Capabilities. Under App Sandbox, set User Selected File to Read Only and run it again.")
+                } else if photo == nil && !failed {
                     note("Or drop one onto the circle.")
-                    #endif
                 }
+                #endif
             }
         }
+        #if os(macOS)
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return }
             load { ProfilePhoto.open(url) }
         }
+        #else
         .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
         .onChange(of: picked) { _, item in
             guard let item else { return }
@@ -62,6 +71,7 @@ struct PhotoField: View {
                 return ProfilePhoto.open(data)
             }
         }
+        #endif
         .sheet(item: $placing) { placing in
             PhotoCropView(source: placing.source, crop: placing.crop) { photo = $0 }
         }
@@ -80,14 +90,16 @@ struct PhotoField: View {
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.lfCaption).foregroundStyle(.secondary)
+        Text(text)
+            .font(.lfCaption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func choose() {
         #if os(macOS)
-        // Without the file permission an open panel can't show, so this build
-        // falls back to the photo library.
-        if FilePermission.isGranted { isChoosingFile = true } else { isPicking = true }
+        // Finder's own panel. Without the permission it can't show, so say so.
+        if FilePermission.isGranted { isChoosingFile = true } else { needsPermission = true }
         #else
         isPicking = true
         #endif
