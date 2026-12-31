@@ -114,7 +114,7 @@ struct PracticeView: View {
                         .font(.lfCaption)
                         .foregroundStyle(.secondary)
                 }
-                if let season = seasons.first(where: { $0.endedAt == nil }), let words = [season.mindset, season.lookingOutFor, season.commitment].first(where: { !$0.isEmpty }) {
+                if let season = seasons.first(where: { $0.isOpen }), let words = [season.mindset, season.lookingOutFor, season.commitment].first(where: { !$0.isEmpty }) {
                     VStack(alignment: .leading, spacing: 8) {
                         Rectangle().fill(Theme.line).frame(height: 1).padding(.bottom, 10)
                         Text("This season").eyebrow()

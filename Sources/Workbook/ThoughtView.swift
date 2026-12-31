@@ -44,7 +44,7 @@ struct ThoughtView: View {
         return false
     }
 
-    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    private var season: Season? { seasons.first { $0.isOpen } }
     /// The open season, when this is its commitment.
     private var promise: Season? { season.flatMap { !note.key.isEmpty && $0.pageKey == note.key ? $0 : nil } }
     private var worked: [WorkbookPage] { workbook.filter { !note.key.isEmpty && $0.noteKey == note.key && $0.keptAt != nil } }

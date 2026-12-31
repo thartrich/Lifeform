@@ -32,7 +32,7 @@ struct PrincipleDetailView: View {
 
     /// The open season, when it lives out this principle.
     private var season: Season? {
-        seasons.first { $0.endedAt == nil && $0.principleIDs.contains(id) }
+        seasons.first { $0.isOpen && $0.principleIDs.contains(id) }
     }
 
     var body: some View {

@@ -50,7 +50,7 @@ struct TodayView: View {
         let reason: String
     }
 
-    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    private var season: Season? { seasons.first { $0.isOpen } }
     /// Words that were sent and haven't been given a place.
     private var waiting: Note? { notes.first { $0.keptAt == nil } }
     /// The page a question is showing for.
@@ -62,7 +62,6 @@ struct TodayView: View {
     private var growing: Note? { Habit.growing(in: notes) }
     /// The same one, when it's part of the season.
     private var itsHabit: Note? { season.flatMap { SeasonHelp.habit(of: $0, in: notes) } }
-    private var showsSeason: Bool { season.map { SeasonToday.has($0, itsHabit) } ?? false }
     /// A joint page whose day has come.
     private var joint: JointPage? { Together.shared.ready() }
     private var places: [Place] {
@@ -79,7 +78,7 @@ struct TodayView: View {
                     if let waiting { if place != nil || placing == waiting.persistentModelID || Care.isNeeded(for: waiting.text) { card(waiting) } else { talk(waiting) } } else if let asking { questions(asking) } else { field }
                     // One thing at a time: the rest waits while a thought is open.
                     if waiting == nil, asking == nil {
-                        if let season, showsSeason { SeasonToday(season: season, page: itsHabit) { showsCare = true } }
+                        if let season { SeasonToday(season: season, page: itsHabit) { showsCare = true } } else { SeasonInvite() }
                         practice.simultaneousGesture(leave)
                         if let growing, itsHabit == nil { HabitLine(note: growing).simultaneousGesture(leave) }
                         if let season, season.isLookBackDue(on: lookBackWeekday) {
@@ -348,13 +347,12 @@ struct TodayView: View {
 
     // MARK: The practice
 
-    /// The practice, or what's set in motion, with the season beside it.
+    /// The practice, or what's set in motion.
     private var practice: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 practiceButton
                 Spacer(minLength: 0)
-                if !showsSeason { seasonLink }
             }
             if let entry = rhythm.current(in: entries) {
                 if !entry.intention.isEmpty {
@@ -382,22 +380,6 @@ struct TodayView: View {
         } else {
             Button(rhythm.practiceTitle) { AppState.shared.sheet = .practice }.buttonStyle(OutlineButtonStyle(isSmall: true))
         }
-    }
-
-    private var seasonLink: some View {
-        Button { AppState.shared.openSeason() } label: {
-            HStack(spacing: 10) {
-                Text(season.map { $0.commitment.isEmpty ? $0.title : $0.commitment } ?? "Name this season")
-                    .font(.lfCallout)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
-                if let season { AreaDots(areas: season.areas) }
-            }
-            .foregroundStyle(season == nil ? Theme.tealLabel : Theme.ink)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens your season")
     }
 
     // MARK: The guided month

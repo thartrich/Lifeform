@@ -146,12 +146,12 @@ struct IntroView: View {
         default:
             VStack(alignment: .leading, spacing: 20) {
                 Text("What to do first").eyebrow()
-                IntroHeadline("Start with one question.")
+                IntroHeadline("Start with your season.")
                 VStack(alignment: .leading, spacing: 28) {
-                    IntroRow(title: "Say what you'd like to be different",
-                             detail: "A few words is plenty.") { Text("1") }
-                    IntroRow(title: "Find what you live by",
-                             detail: "A principle or two in your own words, and a season to live them in, with how you want to feel.") { Text("2") }
+                    IntroRow(title: "Choose a part of your life",
+                             detail: "The one you want to design now.") { Text("1") }
+                    IntroRow(title: "Name the season you're in",
+                             detail: "What you're working on for this time, a few months to a year, and how you want to feel in it.") { Text("2") }
                     IntroRow(title: "Go at your own pace",
                              detail: "Daily, weekly, monthly or in your own time.") { Text("3") }
                 }
@@ -233,19 +233,17 @@ struct IntroRow<Mark: View>: View {
     }
 }
 
-/// The questions: your name and photo, then what you'd like to be different a
-/// month from now, with a guided month if you want one. That's all for anyone
-/// who says yes. Anyone else goes on to what you value, a principle you live by, the season you're
-/// in, your rhythm, then how often to be notified. A person without principles picks a few words to start
-/// from, or answers three short questions. The lines are always theirs.
-/// Every question can be left empty and answered later.
+/// The questions: your name and photo, then the part of life you want to design
+/// and the season you're in there. Someone new meets what they live by after
+/// that, then their rhythm and how often to be notified. A person without
+/// principles picks a few words to start from, or answers three short
+/// questions. The lines are always theirs. Every question can be left empty and
+/// answered later.
 struct WelcomeQuestions: View {
     let mode: WelcomeMode
 
     private enum Step: Hashable {
         case you
-        /// What they'd like to be different, and whether to stay with it.
-        case month(MonthOpeningStep)
         case values
         /// Words to pick from.
         case pick
@@ -255,28 +253,21 @@ struct WelcomeQuestions: View {
         case principles
         case season(SeasonStep)
         case rhythm, notifications
-
-        /// Which dot it belongs to, after the opening.
-        var part: Int {
-            switch self {
-            case .you, .month, .values: 0
-            case .pick, .moment, .heart, .words, .principles: 1
-            case .season: 2
-            case .rhythm, .notifications: 3
-            }
-        }
     }
 
-    /// The name, then the opening of a month. Going through setup again leaves
-    /// that to Settings.
+    /// The season comes first for someone new. Going through setup again, both
+    /// are already there, and what they live by leads.
     private var dots: (current: Int, total: Int) {
-        guard mode != .setup else { return (step == .you ? 0 : step.part + 1, 5) }
         switch step {
-        case .you: return (0, 4)
-        case .month(let opening): return ((MonthOpeningStep.allCases.firstIndex(of: opening) ?? 0) + 1, 4)
-        default: return (step.part, 4)
+        case .you: (0, isAgain ? 5 : 4)
+        case .values: (1, 5)
+        case .pick, .moment, .heart, .words, .principles: (2, isAgain ? 5 : 4)
+        case .season(let part): (isAgain ? 3 : part == .principles ? 2 : 1, isAgain ? 5 : 4)
+        case .rhythm, .notifications: (isAgain ? 4 : 3, isAgain ? 5 : 4)
         }
     }
+
+    private var isAgain: Bool { mode == .setup }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -296,9 +287,8 @@ struct WelcomeQuestions: View {
     @State private var pickedFrequency: Frequency?
     @Query private var notes: [Note]
     @State private var draft = SeasonDraft()
-    /// They went past the season without beginning one.
-    @State private var skippedSeason = false
-    @State private var month = MonthDraft()
+    /// Where they went on from, to go back to.
+    @State private var leftSeasonAt = SeasonStep.today
     @State private var showsCare = false
 
     @State private var picks = PrinciplePicks()
@@ -308,7 +298,7 @@ struct WelcomeQuestions: View {
     @State private var dictation = Dictation()
 
     /// The season being lived now. Going through setup again edits it.
-    private var openSeason: Season? { seasons.first { $0.endedAt == nil } }
+    private var openSeason: Season? { seasons.first { $0.isOpen } }
 
     var body: some View {
         ZStack {
@@ -358,8 +348,6 @@ struct WelcomeQuestions: View {
     @ViewBuilder
     private var questions: some View {
         switch step {
-        case .month(let opening):
-            MonthOpeningPage(step: opening, draft: $month, name: profile.name, dictation: dictation)
         case .you:
             page("You", "What should Lifeform call you?",
                  detail: "Your name and a photo, if you like. They're kept with the app on this device.") {
@@ -367,12 +355,12 @@ struct WelcomeQuestions: View {
                 PhotoField(name: profile.name, photo: $profile.photo)
             }
         case .values:
-            page("What matters", month.answer == .notNow ? "That's fine. What do you value, in a sentence or two?" : "What do you value, in a sentence or two?") {
+            page("What matters", "What do you value, in a sentence or two?") {
                 AnswerField(text: $values, dictation: dictation)
             }
         case .pick:
             page(store.all.isEmpty ? "Your first principles" : "More principles", "What do you live by?",
-                 detail: "Pick what's true for you. You can say what each one means.") {
+                 detail: isAgain ? "Pick what's true for you. You can say what each one means." : "This is bigger than any season, and it's yours to skip. Pick what's true for you, and say what it means later.") {
                 PrinciplePicker(picks: $picks)
                 Button("Help me find the words") { go(to: .moment) }
                     .buttonStyle(.outline)
@@ -522,12 +510,15 @@ struct WelcomeQuestions: View {
         .padding()
     }
 
-    /// Whatever they said about the month from now is kept.
+    /// What they said about their season so far begins it.
     private func later() {
         dictation.release()
         if mode == .first {
-            MonthStore.keep(month, in: context)
+            if !draft.isEmpty { SeasonPage.begin(draft, context) }
             onboarded = true
+            let needsCare = draft.needsCare
+            draft = SeasonDraft()
+            if needsCare { return showsCare = true }
         }
         dismiss()
     }
@@ -545,22 +536,17 @@ struct WelcomeQuestions: View {
             }
             Spacer()
             if isFindingPrinciple {
-                Button("Skip") { go(to: afterPrinciples) }
+                Button("Skip") { go(to: isAgain ? afterPrinciples : .rhythm) }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             }
-            if step == .season(.name), draft.isEmpty {
-                Button("Not now") {
-                    skippedSeason = true
-                    go(to: .rhythm)
+            if case .season(let part) = step, !showsCare, let words = leaving(part) {
+                Button(words) {
+                    leftSeasonAt = part
+                    go(to: isAgain ? .rhythm : .pick)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(Theme.tealLabel)
-            }
-            if step == .month(.wish), month.words.trimmed.isEmpty {
-                Button(MonthWords.unsure, action: next)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Theme.tealLabel)
             }
             if !showsCare {
                 Button(nextTitle, action: next)
@@ -574,19 +560,19 @@ struct WelcomeQuestions: View {
     private var canGoOn: Bool {
         switch step {
         case .words: guide.canSave
-        case .month(let opening): month.canLeave(opening)
         default: true
         }
     }
 
-    private var isStayingAMonth: Bool {
-        if case .yes = month.answer { return true }
-        return false
+    /// The way past the season: all of it, or only what comes after its name.
+    private func leaving(_ part: SeasonStep) -> String? {
+        if part == .principles, !isAgain { return nil }
+        if draft.isEmpty { return "Not now" }
+        return part == .part || part == .today ? nil : "The rest later"
     }
 
     private var nextTitle: String {
         switch step {
-        case .month(.offer): isStayingAMonth ? "Begin" : "Next"
         case .pick: picks.isEmpty ? "Next" : (picks.names.count == 1 ? "Keep it" : "Keep them")
         case .words: "Keep it"
         case .notifications: mode == .setup ? "Done" : (draft.isEmpty ? "Start" : "Start the season")
@@ -595,57 +581,51 @@ struct WelcomeQuestions: View {
     }
 
     /// Past the principles, showing them first when there are any.
-    private var afterPrinciples: Step { store.all.isEmpty ? .season(.name) : .principles }
+    private var afterPrinciples: Step { store.all.isEmpty ? .season(.part) : .principles }
 
     private func next() {
         switch step {
-        case .you: go(to: mode == .setup ? .values : .month(.wish))
-        case .month(let opening):
-            dictation.release()
-            guard !month.needsCare else {
-                showsCare = true
-                return
-            }
-            switch opening {
-            case .wish: go(to: .month(.question))
-            case .question: go(to: .month(.offer))
-            case .offer: if isStayingAMonth { beginMonth() } else { go(to: .values) }
-            }
+        case .you: go(to: isAgain ? .values : .season(.part))
         case .values: go(to: store.all.isEmpty ? .pick : .principles)
         case .pick:
             picks.save(to: store)
             picks = PrinciplePicks()
-            go(to: afterPrinciples)
+            go(to: isAgain ? afterPrinciples : tying)
         case .moment: go(to: .heart)
         case .heart: go(to: .words)
         case .words:
             guide.save(to: store)
             guide = PrincipleGuide()
-            go(to: .principles)
-        case .principles: go(to: .season(.name))
+            go(to: isAgain ? .principles : tying)
+        case .principles: go(to: .season(.part))
+        case .season(.principles) where !isAgain: go(to: .rhythm)
         case .season(let part):
-            skippedSeason = false
-            go(to: part.next(hasPrinciples: !store.all.isEmpty).map(Step.season) ?? .rhythm)
+            leftSeasonAt = .today
+            go(to: part.next(hasPrinciples: isAgain && !store.all.isEmpty).map(Step.season) ?? (isAgain ? .rhythm : .pick))
         case .rhythm: go(to: .notifications)
         case .notifications: finish()
         }
     }
 
+    /// Someone new says which of their principles the season lives out once
+    /// they have some. With none, or no season, there's nothing to ask.
+    private var tying: Step { store.all.isEmpty || draft.isEmpty ? .rhythm : .season(.principles) }
+
     private func back() {
         switch step {
         case .you: break
-        case .month(.wish): go(to: .you)
-        case .month(.question): go(to: .month(.wish))
-        case .month(.offer): go(to: .month(.question))
-        case .values: go(to: mode == .setup ? .you : .month(.offer))
-        case .pick: go(to: store.all.isEmpty ? .values : .principles)
+        case .values: go(to: .you)
+        case .pick: go(to: !isAgain ? .season(leftSeasonAt) : store.all.isEmpty ? .values : .principles)
         case .moment: go(to: .pick)
         case .heart: go(to: .moment)
         case .words: go(to: .heart)
         case .principles: go(to: .values)
+        case .season(.principles) where !isAgain: go(to: .pick)
         case .season(let part):
-            go(to: part.before(hasPrinciples: !store.all.isEmpty).map(Step.season) ?? (store.all.isEmpty ? .pick : .principles))
-        case .rhythm: go(to: .season(skippedSeason ? .name : .today))
+            let before = part.before(hasPrinciples: isAgain && !store.all.isEmpty).map(Step.season)
+            go(to: before ?? (!isAgain ? .you : store.all.isEmpty ? .pick : .principles))
+        case .rhythm:
+            if isAgain { go(to: .season(leftSeasonAt)) } else { go(to: tying == .rhythm ? .pick : tying) }
         case .notifications: go(to: .rhythm)
         }
     }
@@ -655,19 +635,6 @@ struct WelcomeQuestions: View {
         step = next
     }
 
-    /// The rest of setup comes later, once there's something to say.
-    private func beginMonth() {
-        dictation.release()
-        guard mode != .tryAsNew else {
-            dismiss()
-            return
-        }
-        ProfileStore.shared.save(profile)
-        onboarded = true
-        MonthStore.shared.begin(month, isFirst: true, in: context)
-        dismiss()
-    }
-
     private func finish() {
         dictation.release()
         guard mode != .tryAsNew else {
@@ -675,8 +642,7 @@ struct WelcomeQuestions: View {
             return
         }
         ProfileStore.shared.save(profile)
-        if mode == .first { MonthStore.keep(month, in: context) }
-        savedValues = values.trimmed
+        if isAgain { savedValues = values.trimmed }
         savedRhythm = rhythm
         if mode == .setup, let openSeason {
             if !draft.isEmpty {
@@ -685,14 +651,17 @@ struct WelcomeQuestions: View {
                 openSeason.feel(draft.feltToday)
             }
         } else if !draft.isEmpty {
-            for season in seasons where season.endedAt == nil { SeasonPage.close(season, context) }
+            for season in seasons where season.isOpen { SeasonPage.close(season, context) }
             SeasonPage.begin(draft, context)
         }
         SeasonPage.connect(context)
         savedFrequency = frequency
         onboarded = true
-        dismiss()
         Task { await Reminders.shared.frequencyChanged() }
+        let needsCare = draft.needsCare
+        // It's begun, so leaving from here doesn't begin it again.
+        draft = SeasonDraft()
+        if needsCare { showsCare = true } else { dismiss() }
     }
 }
 

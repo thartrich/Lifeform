@@ -21,14 +21,16 @@ struct SeasonView: View {
     @State private var showsCare = false
     @State private var lookingBack: Season?
 
-    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    private var season: Season? { seasons.first { $0.isOpen } }
+    private var resting: [Season] { seasons.filter(\.isResting) }
     private var past: [Season] { seasons.filter { $0.endedAt != nil } }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 if let season { current(season) } else { noSeason }
-                if !past.isEmpty { pastSeasons }
+                if !resting.isEmpty { list("Resting", resting) }
+                if !past.isEmpty { list("Past seasons", past) }
             }
             .column()
         }
@@ -58,8 +60,8 @@ struct SeasonView: View {
 
     private var noSeason: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Name this season.").font(.lfDisplay)
-            Text("A season is a time in your life, not a date on the calendar. It holds how you want to feel, a line to carry and one tiny thing to do.")
+            Text("What season are you in?").font(.lfDisplay)
+            Text("A season is what you're working on in one part of your life for this time, from a few months to a year. It holds how you want to feel, a line to carry and one tiny thing to do.")
                 .font(.lfCallout)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)
@@ -71,7 +73,8 @@ struct SeasonView: View {
     private func current(_ season: Season) -> some View {
         VStack(alignment: .leading, spacing: 32) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(season.title).font(.lfDisplay)
+                if let home = season.home { AreaName(area: home) }
+                Text(season.title).font(.lfDisplay).foregroundStyle(season.home.map { Theme.area($0).label } ?? Theme.ink)
                 Text(season.span).font(.lfCallout).foregroundStyle(.secondary)
             }
 
@@ -91,10 +94,15 @@ struct SeasonView: View {
 
             VStack(alignment: .leading, spacing: 18) {
                 Button("Edit the season") { editing = .edit }.buttonStyle(OutlineButtonStyle(isSmall: true))
-                Button("Close this season…") { closing = season }
-                    .buttonStyle(.plain)
+                Text("Has something else come up?").font(.lfBodyMedium).padding(.top, 8)
+                Text("Something small can have its own page, and this season stays. If it's bigger, let this one rest, just as it is, and begin another. Or close it, if it's done.")
                     .font(.lfCallout)
-                    .foregroundStyle(Theme.tealLabel)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+                WrapLayout(spacing: 10) {
+                    Button("Let it rest") { withAnimation { SeasonPage.rest(season, context) } }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                    Button("Close this season…") { closing = season }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                }
             }
         }
     }
@@ -325,10 +333,10 @@ struct SeasonView: View {
         .font(.lfCallout)
     }
 
-    private var pastSeasons: some View {
+    private func list(_ title: String, _ seasons: [Season]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Past seasons").eyebrow()
-            ForEach(past) { season in
+            Text(title).eyebrow()
+            ForEach(seasons) { season in
                 NavigationLink(value: LifeStop.season(season)) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -439,11 +447,8 @@ struct SeasonFields: View {
         VStack(alignment: .leading, spacing: 22) {
             if isPromise { promise }
             LineField(label: "What would you call this season?", prompt: "A few words", text: $draft.name)
-            LineField(label: "Roughly when might it end?", prompt: "A few months, a year, or whenever it's done", text: $draft.roughEnd)
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Which parts of your life is it for?").font(.lfBodyMedium)
-                AreaPicker(selection: $draft.areas)
-            }
+            LineField(label: "Roughly when might it end?", prompt: "A month, or in your own words", text: $draft.roughEnd)
+            HomePicker(areas: $draft.areas)
             VStack(alignment: .leading, spacing: 10) {
                 Text("What does it live out?").font(.lfBodyMedium)
                 LivesOutPicker(ids: $draft.principleIDs)

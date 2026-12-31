@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// The season on Today: how they want to feel, the line they carry and the
+/// The season on Today, in the color of its part of life: how they want to feel, the line they carry and the
 /// one tiny thing, with a place to say how it feels.
 struct SeasonToday: View {
     let season: Season
@@ -12,10 +12,6 @@ struct SeasonToday: View {
     @Environment(\.modelContext) private var context
     /// The question that's open, if one is.
     @State private var question: String?
-
-    static func has(_ season: Season, _ page: Note?) -> Bool {
-        page != nil || !season.lookingOutFor.isEmpty || !season.mindset.isEmpty
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -45,20 +41,24 @@ struct SeasonToday: View {
         .modifier(SoftFill())
     }
 
+    private var color: Color { season.home.map { Theme.area($0).label } ?? Theme.tealLabel }
+
     private var words: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text(season.title).font(.lfCallout).foregroundStyle(.secondary)
-                    AreaDots(areas: season.areas)
+                    AreaDots(areas: Array(season.areas.prefix(1)))
+                    Text([season.home.map { AreaStore.shared.name(of: $0) } ?? "", season.lookingOutFor.isEmpty ? "" : season.title].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.lfCallout.weight(.medium))
+                        .foregroundStyle(color)
                 }
-                if !season.lookingOutFor.isEmpty {
-                    Text(season.lookingOutFor).font(.lfTitle3.weight(.bold)).lineSpacing(3)
-                }
-                if !season.mindset.isEmpty {
-                    Text(season.mindset)
-                        .font(season.lookingOutFor.isEmpty ? .lfTitle3 : .lfBody)
-                        .lineSpacing(3)
+                // With nothing declared yet, the season's name leads.
+                Text(season.lookingOutFor.isEmpty ? season.title : season.lookingOutFor).font(.lfTitle3.weight(.bold)).lineSpacing(3)
+                let under = season.mindset.isEmpty ? season.commitment : season.mindset
+                if !under.isEmpty {
+                    Text(under).font(.lfBody).lineSpacing(3)
+                } else if season.lookingOutFor.isEmpty {
+                    Text("How do you want to feel in it?").font(.lfBody).foregroundStyle(.secondary)
                 }
             }
             .multilineTextAlignment(.leading)
@@ -102,6 +102,26 @@ struct SeasonToday: View {
         }
         try? context.save()
         Reminders.shared.markHere()
+    }
+}
+
+/// Before there's a season, the way into one.
+struct SeasonInvite: View {
+    @State private var naming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("What season are you in?").font(.lfTitle3.weight(.bold)).lineSpacing(3)
+            Text("Choose a part of your life, and name what you're working on in it for this time. Or say what's going on above, and find it from there.")
+                .font(.lfCallout)
+                .foregroundStyle(.secondary)
+                .lineSpacing(3)
+            Button("Name this season") { naming = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SoftFill())
+        .sheet(isPresented: $naming) { SeasonSetupView() }
     }
 }
 

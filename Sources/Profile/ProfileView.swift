@@ -67,7 +67,7 @@ struct ProfileView: View {
     @State private var confirmRemove = false
 
     private let profile = ProfileStore.shared
-    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    private var season: Season? { seasons.first { $0.isOpen } }
 
     var body: some View {
         ScrollView {

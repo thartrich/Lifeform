@@ -36,7 +36,7 @@ struct AreaView: View {
     /// With one part, this page is the whole of Life, so what belongs to no
     /// part is here too.
     private var isOnly: Bool { isFront && areas.all.count == 1 }
-    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    private var season: Season? { seasons.first { $0.isOpen } }
     private var touched: [LogItem] { LogItem.all(entries, notes.filter { !$0.isUnderway && !$0.isResting && !$0.isMilestone }).filter { $0.areas.contains(area) } }
     /// The season, when this part is one it's for.
     private var leaning: Season? { season.flatMap { !isOnly && $0.areas.contains(area) ? $0 : nil } }
@@ -72,6 +72,7 @@ struct AreaView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     Text(name).font(.lfDisplay).foregroundStyle(Theme.area(area).label)
                     if areas.aside.contains(area) { setAside }
+                    if let leaning, leaning.home == area { thisSeason(leaning) }
                     VStack(alignment: .leading, spacing: 14) {
                         if beganOpen {
                             Text("What do you want this part of your life to be?")
@@ -84,7 +85,7 @@ struct AreaView: View {
                 }
                 // The whole of Life is here, so the season is too.
                 if isOnly { SeasonHome() }
-                if let leaning { thisSeason(leaning) }
+                if let leaning, leaning.home != area { thisSeason(leaning) }
                 current
                 if !ideas.isEmpty { activities }
                 if hasPast { soFar }
@@ -256,7 +257,7 @@ struct AreaView: View {
         return HStack(alignment: .top, spacing: 14) {
             if !ahead.isEmpty { MilestoneMark(areas: [area], isAhead: true) }
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(season.title). \(season.span)").font(.lfCallout).foregroundStyle(.secondary)
+                Text("\(season.title). \(season.span)").font(.lfCallout.weight(.medium)).foregroundStyle(.secondary)
                 if !ahead.isEmpty {
                     Text(ahead).font(.lfTitle3.weight(.bold)).lineSpacing(3)
                     let under = season.mindset.isEmpty ? season.commitment : season.mindset

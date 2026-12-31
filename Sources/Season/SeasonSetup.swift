@@ -1,9 +1,11 @@
 import SwiftData
 import SwiftUI
 
-/// Naming a season, one short question at a time. Any of it can be left empty.
+/// Naming a season, one short question at a time: a part of life, the season
+/// they're in there, then what they carry through it. Any of it can be left
+/// empty, and everything after the name can come later.
 enum SeasonStep: Hashable, CaseIterable {
-    case name, principles, declaration, mindset, habit, today
+    case part, name, principles, declaration, mindset, habit, today
 
     /// Without principles there's no page for them, and nothing says so.
     static func all(hasPrinciples: Bool) -> [SeasonStep] {
@@ -34,19 +36,20 @@ struct SeasonStepPage: View {
 
     @Environment(\.principleStore) private var store
 
+    private var home: String { draft.areas.first.map { AreaStore.shared.name(of: $0) } ?? "" }
     private var chosen: [Principle] { draft.principleIDs.compactMap { store.principle(id: $0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             switch step {
+            case .part:
+                title("Which part of your life do you want to design?", "Choose the one that's asking for you now. The others are still here.")
+                AreaPicker(selection: $draft.areas, isSingle: true)
             case .name:
-                title("What time of your life is this?", "A season is as long as you need. Name one part of life or a few.")
-                LineField(label: "What would you call it?", prompt: "A few words", text: $draft.name)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Which parts of your life is it for?").font(.lfBodyMedium)
-                    AreaPicker(selection: $draft.areas)
-                }
-                LineField(label: "Roughly when might it end?", prompt: "A few months, a year, or whenever it's done", text: $draft.roughEnd)
+                title(home.isEmpty ? "What season are you in?" : "What season are you in with \(home)?",
+                      "A season is what you're working on in your life for this time. It lasts a few months, up to a year.")
+                LineField(label: "What would you call it?", prompt: "A few words for this time", text: $draft.name)
+                LengthPicker(end: $draft.roughEnd)
             case .principles:
                 title("What will this season live out?", "One or two of your principles. The rest are still yours.")
                 LivesOutPicker(ids: $draft.principleIDs)
@@ -77,6 +80,49 @@ struct SeasonStepPage: View {
             Text(detail).font(.lfCallout).foregroundStyle(.secondary).lineSpacing(3)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Three lengths, or words of their own.
+struct LengthPicker: View {
+    @Binding var end: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("How long might it last?").font(.lfBodyMedium)
+            VStack(spacing: 8) {
+                ForEach(SeasonLength.allCases) { length in
+                    let month = length.end(from: Date())
+                    ChoiceRow(title: length.title, detail: "Through \(month)", isOn: end == month) { end = end == month ? "" : month }
+                }
+            }
+            LineField(label: "Or in your own words", prompt: "Until the move, or when the days get long", text: $end)
+            Text("It's only a guess. Nothing ends until you say so.").font(.lfCallout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The part of life a season lives in, and any others it touches.
+struct HomePicker: View {
+    @Binding var areas: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Which part of your life is it for?").font(.lfBodyMedium)
+                AreaPicker(selection: Binding { Array(areas.prefix(1)) } set: { picked in
+                    // Letting go of the first leaves the next one as its home.
+                    guard let home = picked.first else { areas = Array(areas.dropFirst()); return }
+                    areas = [home] + areas.filter { $0 != home }
+                }, isSingle: true)
+            }
+            if let home = areas.first {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Does it touch any others?").font(.lfBodyMedium)
+                    AreaPicker(selection: Binding { Array(areas.dropFirst()) } set: { areas = [home] + $0.filter { $0 != home } })
+                }
+            }
+        }
     }
 }
 
@@ -236,16 +282,21 @@ struct SeasonSetupView: View {
     @Query private var notes: [Note]
     private let begun: () -> Void
     @State private var draft: SeasonDraft
-    @State private var step = SeasonStep.name
+    @State private var step: SeasonStep
     @State private var showsCare = false
     @State private var dictation = Dictation()
 
-    /// `declaration` is something they said about how they want to feel.
-    init(declaration: String = "", begun: @escaping () -> Void = {}) {
+    /// Both are things they said: how they want to feel, and one tiny thing.
+    init(name: String = "", area: String? = nil, declaration: String = "", action: String = "", begun: @escaping () -> Void = {}) {
         self.begun = begun
         var draft = SeasonDraft()
+        draft.name = name
+        draft.areas = area.map { [$0] } ?? []
         draft.lookingOutFor = declaration
+        draft.habit.action = action
         _draft = State(initialValue: draft)
+        // Begun from a part of life, so that's already said.
+        _step = State(initialValue: area == nil ? .part : .name)
     }
 
     private var steps: [SeasonStep] { SeasonStep.all(hasPrinciples: !store.all.isEmpty) }
@@ -279,6 +330,11 @@ struct SeasonSetupView: View {
                     Button(next == nil ? "Begin the season" : "Next", action: forward)
                         .buttonStyle(InkButtonStyle(isSmall: true))
                         .disabled(next == nil && draft.isEmpty)
+                } other: {
+                    // The rest can come later, on the season's page.
+                    if next != nil, step != .part, !draft.name.trimmed.isEmpty {
+                        Button("Begin now", action: begin).buttonStyle(OutlineButtonStyle(isSmall: true))
+                    }
                 }
             }
         }
@@ -293,7 +349,10 @@ struct SeasonSetupView: View {
     }
 
     private func forward() {
-        if let next { return go(to: next) }
+        if let next { go(to: next) } else { begin() }
+    }
+
+    private func begin() {
         dictation.release()
         SeasonPage.begin(draft, context)
         Reminders.shared.markHere()

@@ -8,7 +8,7 @@ struct SeasonHome: View {
     @Query private var notes: [Note]
     @AppStorage(SettingsKey.values) private var values = ""
 
-    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    private var season: Season? { seasons.first { $0.isOpen } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -22,7 +22,7 @@ struct SeasonHome: View {
         row(symbol: "leaf") {
             if let season {
                 HStack(spacing: 10) {
-                    Text(season.title).font(.lfTitle3.weight(.bold)).lineSpacing(3)
+                    Text(season.title).font(.lfTitle3.weight(.bold)).lineSpacing(3).foregroundStyle(season.home.map { Theme.area($0).label } ?? Theme.ink)
                     AreaDots(areas: season.areas)
                 }
                 detail(season.span)
@@ -38,8 +38,8 @@ struct SeasonHome: View {
                 if !season.commitment.isEmpty { detail(season.commitment) }
                 if let step = SeasonPage.page(of: season, in: notes)?.step, !step.isEmpty { detail("Next: \(step)") }
             } else {
-                Text("Name this season").font(.lfTitle3.weight(.bold))
-                detail("What you're focusing on for a while, and how you want to feel in it.")
+                Text("What season are you in?").font(.lfTitle3.weight(.bold))
+                detail("What you're working on in one part of your life for this time.")
             }
         }
     }

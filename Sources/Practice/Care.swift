@@ -23,6 +23,31 @@ enum Care {
         return phrases.contains { plain.contains($0) }
     }
 
+    /// Words about having no worth, or nobody beside them. It isn't an
+    /// emergency, but it asks about a person before it asks about anything else.
+    static func isTender(_ words: String) -> Bool {
+        let said = words.lowercased().replacingOccurrences(of: "’", with: "'").split { !($0.isLetter || $0 == "'") }.map(String.init)
+        if said.contains(where: ["worthless", "unloved", "unwanted", "unsupported", "useless", "lonely", "invisible", "burden"].contains),
+           !said.contains(where: ["not", "never", "less"].contains) { return true }
+        let not: Set<String> = ["not", "no", "never", "don't", "dont", "isn't", "wasn't", "doesn't", "didn't", "without", "can't"]
+        let nobody = said.contains("nobody") || said.contains("noone") || zip(said, said.dropFirst()).contains { $0 == "no" && $1 == "one" }
+        for (index, word) in said.enumerated() {
+            let before = said[max(0, index - 6)..<index]
+            let isMissing = before.contains(where: not.contains)
+            // Being worth something, or good enough, and not feeling it.
+            if isMissing, ["worth", "worthy", "valued", "loved", "wanted", "supported"].contains(word) {
+                // "It's not worth it" is about something else.
+                if index + 1 < said.count, ["worth", "wanted"].contains(word), ["it", "the", "to", "a", "my"].contains(said[index + 1]) { continue }
+                return true
+            }
+            if isMissing, word == "enough", before.contains(where: ["i'm", "im", "am", "feel", "feeling"].contains), before.last == "good" || before.last.map(not.contains) == true { return true }
+            // Someone at their back or on their side.
+            if isMissing || nobody, ["back", "side"].contains(word), before.last == "my", before.contains(where: ["have", "has", "had", "having", "got", "on", "by"].contains) { return true }
+            if nobody, ["cares", "care", "listens", "understands", "there", "likes", "loves", "wants"].contains(word) { return true }
+        }
+        return ["hate myself", "all alone", "so alone", "feel alone", "feeling alone", "hate who i am", "no one to talk to"].contains(where: said.joined(separator: " ").contains)
+    }
+
     /// 988 answers calls and texts in the United States and Canada.
     static var has988: Bool { ["US", "CA"].contains(Locale.current.region?.identifier ?? "") }
 }

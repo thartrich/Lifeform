@@ -51,9 +51,9 @@ enum Carried: String, CaseIterable, Identifiable, Codable {
     var title: String { rawValue.capitalized }
 }
 
-/// A time in someone's life that they name. It holds how they want to feel, a
-/// line to carry, one tiny habit and how it has felt so far. What they live by
-/// sits above it. See Season/SeasonPath.swift.
+/// What someone is working on in one part of their life for this time, from a
+/// few months to a year. It holds how they want to feel, a line to carry, one
+/// tiny habit and how it has felt so far. What they live by sits above it. See Season/SeasonPath.swift.
 @Model
 final class Season {
     var name: String = ""
@@ -70,6 +70,8 @@ final class Season {
     var alsoServesPrincipleID: String = ""
     var changes: [FormChange] = []
     var endedAt: Date?
+    /// Set aside while another season is lived. It's picked up where it was.
+    var restingSince: Date?
     /// The page the commitment lives on, and since when.
     var pageKey: String = ""
     var pageFrom: Date?
@@ -130,6 +132,7 @@ final class Season {
     var span: String {
         let start = startedAt.formatted(.dateTime.month(.wide))
         if let endedAt { return "\(start) to \(endedAt.formatted(.dateTime.month(.wide).year()))" }
+        if let restingSince { return "Resting since \(restingSince.formatted(.dateTime.month(.wide).day()))" }
         return roughEnd.isEmpty ? "Since \(start)" : "\(start) to \(roughEnd)"
     }
 }

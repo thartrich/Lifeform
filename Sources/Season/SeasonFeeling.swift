@@ -152,7 +152,7 @@ struct FeltWeekView: View {
                     if felt.isEmpty { Text("Nothing here now.").font(.lfBody).foregroundStyle(.secondary) }
                     ForEach(felt) { FeltRow(felt: $0, season: week.season) }
                 }
-                NavigationLink(value: LifeStop.season(week.season.endedAt == nil ? nil : week.season)) { Text("See the season") }
+                NavigationLink(value: LifeStop.season(week.season.isOpen ? nil : week.season)) { Text("See the season") }
                     .buttonStyle(OutlineButtonStyle(isSmall: true))
             }
             .column()

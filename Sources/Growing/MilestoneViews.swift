@@ -263,7 +263,7 @@ struct MilestoneView: View {
             ForEach(pages) { page in
                 NavigationLink(value: LifeStop.log(.note(page))) { ThoughtRow(note: page) }.buttonStyle(.plain)
             }
-            NavigationLink(value: LifeStop.season(season.endedAt == nil ? nil : season)) { Text("See the season") }
+            NavigationLink(value: LifeStop.season(season.isOpen ? nil : season)) { Text("See the season") }
                 .buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
@@ -400,7 +400,7 @@ struct SeasonStoryView: View {
                 Text(season.title).font(.lfDisplay)
                 Text(season.span).font(.lfCallout).foregroundStyle(.secondary)
             }
-            if !season.lookingOutFor.isEmpty, season.endedAt != nil {
+            if !season.lookingOutFor.isEmpty, !season.isOpen {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Declaration").eyebrow()
                     Text(season.lookingOutFor).font(.lfTitle.weight(.bold)).lineSpacing(4).textSelection(.enabled)
@@ -514,13 +514,39 @@ struct SeasonCloseView: View {
     }
 }
 
-/// A season that's closed.
+/// A season that's closed, or one that's resting.
 struct PastSeasonView: View {
     let season: Season
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @Query private var notes: [Note]
+    @Query private var seasons: [Season]
+
+    /// It rests while another is lived, and waits as it was.
+    private var waiting: some View {
+        let open = seasons.first { $0.isOpen }
+        return VStack(alignment: .leading, spacing: 10) {
+            Button("Pick it up again") {
+                SeasonPage.pickUp(season, context)
+                Reminders.shared.markHere()
+                dismiss()
+            }
+            .buttonStyle(.ink)
+            Text(open.map { "It's as you left it. “\($0.title)” rests in its place, since you live one season at a time." } ?? "It's as you left it.")
+                .font(.lfCallout)
+                .foregroundStyle(.secondary)
+                .lineSpacing(3)
+        }
+    }
 
     var body: some View {
-        ScrollView { SeasonStoryView(season: season, notes: notes).column() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                SeasonStoryView(season: season, notes: notes)
+                if season.isResting { waiting }
+            }
+            .column()
+        }
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle(season.title)

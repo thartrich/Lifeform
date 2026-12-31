@@ -140,11 +140,11 @@ enum Placer {
         """
     }
 
-    /// What the conversation on Today says next, and how it came to it.
+    /// What the conversation on Today asks next, and how it came to it.
     struct TalkAnswer {
         let move: Talk.Move
-        /// nil when a set question is standing in.
-        let reply: Talk.Reply?
+        /// False when the question is asked as Lifeform wrote it.
+        let isFitted: Bool
         let shown: String
         // To look at when something needs fixing.
         var raw = ""
@@ -153,28 +153,30 @@ enum Placer {
         var seconds = 0.0
     }
 
-    /// An answer in a few seconds, always. What's hard to hear never reaches the
-    /// model when it may mean danger.
+    /// A question in a few seconds, always. Words that may mean danger never
+    /// reach the model.
     @MainActor
     static func talk(_ move: Talk.Move, first: String, exchanges: [Talk.Exchange], facts: Talk.Facts) async -> TalkAnswer {
-        let set = Talk.fallback(move, first: first, exchanges: exchanges)
-        if let reason = unavailableReason { return TalkAnswer(move: move, reply: nil, shown: set, problem: reason) }
-        guard !([first] + exchanges.map(\.answer)).contains(where: { Care.isNeeded(for: $0) }) else { return TalkAnswer(move: move, reply: nil, shown: set, problem: "Help comes first.") }
+        let set = Talk.question(move, first: first, exchanges: exchanges, facts: facts)
+        func plain(_ problem: String) -> TalkAnswer { TalkAnswer(move: move, isFitted: false, shown: set, problem: problem) }
+        guard !move.isSet else { return plain("Lifeform always says this one itself.") }
+        if let reason = unavailableReason { return plain(reason) }
+        guard !([first] + exchanges.map(\.answer)).contains(where: { Care.isNeeded(for: $0) }) else { return plain("Help comes first.") }
         let prompt = Talk.prompt(move, first: first, exchanges: exchanges, facts: facts)
         let start = Date()
         var problem = ""
         let raw = await quickly {
             do {
-                return try await ask(prompt, as: Talk.instructions, temperature: 0.5)
+                return try await ask(prompt, as: Talk.instructions, temperature: 0.4)
             } catch {
                 problem = Miss(error).detail
                 throw error
             }
         } ?? ""
-        let reply = raw.isEmpty ? nil : Talk.read(raw, for: move, first: first, exchanges: exchanges)
+        let fitted = raw.isEmpty ? nil : Talk.read(raw, for: move, first: first, exchanges: exchanges)
         let seconds = Date().timeIntervalSince(start)
-        if reply == nil, problem.isEmpty { problem = raw.isEmpty ? "It took too long." : "Its answer wasn't fit to show." }
-        return TalkAnswer(move: move, reply: reply, shown: reply?.words ?? set, raw: raw, prompt: prompt, problem: problem, seconds: seconds)
+        if fitted == nil, problem.isEmpty { problem = raw.isEmpty ? "It took too long." : "Its question wasn't clear enough to ask." }
+        return TalkAnswer(move: move, isFitted: fitted != nil, shown: fitted ?? set, raw: raw, prompt: prompt, problem: problem, seconds: seconds)
     }
 
     /// Which of someone's own sentences reads most like something they live by.

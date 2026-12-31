@@ -480,7 +480,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     var openSeason: Season? {
         let newestFirst = FetchDescriptor<Season>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
-        return try? container?.mainContext.fetch(newestFirst).first { $0.endedAt == nil }
+        return try? container?.mainContext.fetch(newestFirst).first { $0.isOpen }
     }
 
     private static func dayKey(_ date: Date) -> String {

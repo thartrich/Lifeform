@@ -18,7 +18,7 @@ enum SeasonPage {
         // Seasons from before milestones ahead have no key yet.
         for season in (try? context.fetch(FetchDescriptor<Season>())) ?? [] where season.key.isEmpty { season.key = UUID().uuidString }
         let newestFirst = FetchDescriptor<Season>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
-        if let season = try? context.fetch(newestFirst).first(where: { $0.endedAt == nil }), !season.commitment.trimmed.isEmpty {
+        if let season = try? context.fetch(newestFirst).first(where: { $0.isOpen }), !season.commitment.trimmed.isEmpty {
             if let page = page(of: season, in: notes) {
                 if page.isFromSeason {
                     page.areas = season.areas
@@ -42,10 +42,41 @@ enum SeasonPage {
     /// Begins a season, with its habit and how they feel today.
     @MainActor
     static func begin(_ draft: SeasonDraft, _ context: ModelContext) {
+        // One at a time, so one that's still open rests. Its habit pauses too,
+        // unless they've said what to do about it.
+        for other in (try? context.fetch(FetchDescriptor<Season>())) ?? [] where other.isOpen {
+            rest(other, context, pausingHabit: draft.habit.plan == nil)
+        }
         let season = draft.makeSeason()
         context.insert(season)
         draft.habit.keep(for: season, in: context)
         season.feel(draft.feltToday)
+        connect(context)
+    }
+
+    /// Sets a season aside, as it is, so another can begin. Its habit waits on
+    /// its page.
+    @MainActor
+    static func rest(_ season: Season, _ context: ModelContext, pausingHabit: Bool = true) {
+        let notes = (try? context.fetch(FetchDescriptor<Note>())) ?? []
+        if pausingHabit { SeasonHelp.habit(of: season, in: notes)?.pauseHabit() }
+        season.restingSince = Date()
+        try? context.save()
+    }
+
+    /// Back where it was. One that's open rests in its place.
+    @MainActor
+    static func pickUp(_ season: Season, _ context: ModelContext) {
+        for other in (try? context.fetch(FetchDescriptor<Season>())) ?? [] where other.isOpen { rest(other, context) }
+        let rested = season.restingSince ?? .distantFuture
+        season.restingSince = nil
+        season.lookedBackAt = Date()
+        let notes = (try? context.fetch(FetchDescriptor<Note>())) ?? []
+        // Only the habit that was paused with it, and only when none is growing.
+        if Habit.growing(in: notes) == nil,
+           let page = notes.first(where: { $0.isUnderway && ($0.helps(season) || $0.key == season.pageKey) && ($0.habit?.pausedAt).map { $0 >= rested.addingTimeInterval(-60) } == true }) {
+            page.resumeHabit()
+        }
         connect(context)
     }
 

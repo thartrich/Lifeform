@@ -31,6 +31,16 @@ struct Reworded: Codable, Hashable {
 }
 
 extension Season {
+    // MARK: Where it lives
+
+    /// The one they're in. Only one is open at a time.
+    var isOpen: Bool { endedAt == nil && restingSince == nil }
+    var isResting: Bool { endedAt == nil && restingSince != nil }
+
+    /// The part of life it's for. Older seasons may lean on several, and the
+    /// first is home.
+    var home: String? { areas.first }
+
     // MARK: What it lives out
 
     /// None, one or two of what they live by.
@@ -102,7 +112,7 @@ extension Season {
     /// It waits on Today from the day they look back, for a few days. After
     /// that the week has gone by, and nothing is said about it.
     func isLookBackDue(on weekday: Int, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        guard endedAt == nil, !lookingOutFor.isEmpty || !mindset.isEmpty || !felt.isEmpty else { return false }
+        guard isOpen, !lookingOutFor.isEmpty || !mindset.isEmpty || !felt.isEmpty else { return false }
         let today = calendar.startOfDay(for: now)
         let back = (calendar.component(.weekday, from: today) - weekday + 7) % 7
         guard back < 4, let day = calendar.date(byAdding: .day, value: -back, to: today) else { return false }
@@ -128,6 +138,30 @@ struct FeltWeek: Hashable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(ObjectIdentifier(season))
         hasher.combine(start)
+    }
+}
+
+/// How long a season might last: a few months, up to a year. It's kept as a
+/// plain month, and any other words of theirs do as well.
+enum SeasonLength: Int, CaseIterable, Identifiable {
+    case three = 3, six = 6, year = 12
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .three: "About three months"
+        case .six: "About six months"
+        case .year: "About a year"
+        }
+    }
+
+    /// The month it might end in, with the year when that's another one.
+    func end(from start: Date, calendar: Calendar = .current) -> String {
+        // Three months from January 1 is through March.
+        let last = calendar.date(byAdding: .day, value: -1, to: calendar.date(byAdding: .month, value: rawValue, to: start) ?? start) ?? start
+        let isSameYear = calendar.isDate(last, equalTo: start, toGranularity: .year)
+        return isSameYear ? last.formatted(.dateTime.month(.wide)) : last.formatted(.dateTime.month(.wide).year())
     }
 }
 

@@ -267,7 +267,7 @@ struct WorkbookPageView: View {
                         }
                     }
                 }
-                if let season = seasons.first(where: { $0.endedAt == nil }) { HelpsSwitch(season: season, helper: page) }
+                if let season = seasons.first(where: { $0.isOpen }) { HelpsSwitch(season: season, helper: page) }
                 Button("Edit") { opened = ActivityStart(activity: page.activity, page: page) }
                     .buttonStyle(.outline)
             }

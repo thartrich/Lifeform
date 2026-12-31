@@ -45,7 +45,7 @@ enum Summarizer {
         They answer a few short questions about their personal principles, set one intention, and later look back on it. \
         There are no right or wrong answers. Your job is to reflect back what is there, notice \
         patterns and how they are taking shape over time, and offer one gentle invitation. \
-        Keep a Buddhist-leaning, grounded tone. Never judge, score, diagnose or lecture.
+        Keep a Buddhist-leaning, grounded tone. Never judge, score, diagnose or lecture. Write short sentences that end in periods. Never use a dash.
 
         Their principles:
         \(principlesText.isEmpty ? "None written yet." : principlesText)
@@ -59,7 +59,11 @@ enum Summarizer {
         \(transcript(of: entries))
         """
         let response = try await session.respond(to: prompt, generating: ReflectionDraft.self)
-        return response.content
+        var draft = response.content
+        draft.summary = draft.summary.withoutDashes
+        draft.themes = draft.themes.map(\.withoutDashes)
+        draft.invitation = draft.invitation.withoutDashes
+        return draft
     }
 
     /// Fits the entries into the on-device model's context window by trimming
@@ -72,7 +76,7 @@ enum Summarizer {
         return entries.sorted { $0.date < $1.date }.map { entry in
             var lines = ["[\(entry.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))]"]
             for answer in entry.answers where !answer.text.isEmpty {
-                lines.append("- \(answer.principleTitle) — \(answer.question) \(clip(answer.text, to: perPiece))")
+                lines.append("- \(answer.principleTitle). \(answer.question) \(clip(answer.text, to: perPiece))")
             }
             if !entry.intention.isEmpty {
                 lines.append("- Intention: \(clip(entry.intention, to: perPiece))")

@@ -88,7 +88,7 @@ struct ActivityView: View {
         _stage = State(initialValue: start.page == nil ? .start : .board)
     }
 
-    private var season: Season? { seasons.first { $0.endedAt == nil } }
+    private var season: Season? { seasons.first { $0.isOpen } }
     /// Where its small step goes, for one that began on a page.
     private var home: Note? {
         if let from { return from }

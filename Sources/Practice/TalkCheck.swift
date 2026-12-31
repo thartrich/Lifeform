@@ -20,7 +20,7 @@ struct TalkCheck: View {
     private let ideas = ["I want to get back in shape this year", "I'm so tired and I didn't do any of it", "I ran the whole loop without stopping", "How do I stay motivated in February?"]
 
     private var facts: Talk.Facts {
-        let season = usesSeason ? seasons.first { $0.endedAt == nil } : nil
+        let season = usesSeason ? seasons.first { $0.isOpen } : nil
         return .init(season, page: season.flatMap { SeasonHelp.habit(of: $0, in: notes) }, isGrowing: usesSeason && Habit.growing(in: notes) != nil)
     }
 
@@ -70,10 +70,10 @@ struct TalkCheck: View {
     private func answer(_ answer: Placer.TalkAnswer) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(answer.shown).font(.lfTitle3.weight(.bold)).lineSpacing(4)
-            Text("\(answer.reply == nil ? "A set question. \(answer.problem)" : "Written by Apple Intelligence.") Kind: \(answer.move.rawValue). \(answer.seconds.formatted(.number.precision(.fractionLength(1)))) seconds.")
+            Text("\(answer.isFitted ? "Fitted by Apple Intelligence." : "Asked as written. \(answer.problem)") Kind: \(answer.move.rawValue). \(answer.seconds.formatted(.number.precision(.fractionLength(1)))) seconds.")
                 .font(.lfCaption)
                 .foregroundStyle(.secondary)
-            if let offer = Talk.offer(first: first, exchanges: exchanges, facts: facts, isMoment: answer.reply?.isMoment ?? false, passed: []) {
+            if let offer = Talk.offer(first: first, exchanges: exchanges, facts: facts, passed: []) {
                 Text("It would offer: \(offer.title)").font(.lfCaption).foregroundStyle(.secondary)
             }
             Button(showsPrompt ? "Hide details" : "Details") { showsPrompt.toggle() }.buttonStyle(.borderless).font(.lfCallout).foregroundStyle(Theme.tealLabel)

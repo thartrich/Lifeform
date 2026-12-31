@@ -106,7 +106,7 @@ private struct HabitHints: View {
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
 
     private var smallest: String {
-        seasons.first { $0.endedAt == nil && !note.key.isEmpty && $0.pageKey == note.key }?.smallest.trimmed ?? ""
+        seasons.first { $0.isOpen && !note.key.isEmpty && $0.pageKey == note.key }?.smallest.trimmed ?? ""
     }
 
     var body: some View {

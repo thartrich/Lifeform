@@ -301,7 +301,9 @@ enum Ines {
         steps: [
             TourStep(caption: "One season, one declaration, one line to carry.", detail: "The declaration is how she wants to feel. The line should still be true on a day she does nothing.", place: "Season", screen: [
                 .title("New season"),
-                .text("What would you call this season?"),
+                .text("Which part of your life do you want to design?"),
+                .answer("Making"),
+                .text("What season are you in with Making?"),
                 .answer("Learning with my hands"),
                 .text("How do you want to feel?"),
                 .answer("I trust my hands."),
