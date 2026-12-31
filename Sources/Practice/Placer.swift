@@ -66,7 +66,7 @@ enum Placer {
             let reply = try await ask(question(said, places: places, areas: areas, commitment: season?.commitment.trimmed ?? ""))
             if var guess = Guess.read(reply, of: said, places: places, areas: areas) {
                 // A hard feeling said plainly gets a question, whatever the model made of it.
-                if Feeling.isMain(in: said), !Feeling.isGood(said), [.note, .activity, .page].contains(guess.place) {
+                if Feeling.isMain(in: said), !Feeling.isGood(said), [.note, .milestone, .activity, .page].contains(guess.place) {
                     guess = Guess(place: .page, area: guess.area, isFeeling: true)
                 }
                 // No area is fine. The question comes first, and they can choose one later.
@@ -97,12 +97,14 @@ enum Placer {
         var kinds = ["feeling = says how they feel, such as stuck, tired or worried, more than what they want",
                      "keep = something they want to start, reach, change or work on over time, such as a goal",
                      "note = something that happened, a passing thought or one small thing to do"]
+        if places.contains(.milestone) { kinds.append("milestone = something they finally did or reached, that they worked towards") }
         kinds.append("line = one lasting sentence for how a part of life should be")
         if places.contains(.form) { kinds.append("change = the commitment is too much, too little or no longer fits") }
         kinds.append("activity = torn between choices, and wants to work it out")
 
         var examples = ["\"I'm worn out and I don't know why\" is feeling", "\"I'd like to start painting again\" is keep", "\"I should call my brother back\" is note", "\"Slow weekends, with the phone in a drawer\" is line"]
         if places.contains(.form) { examples.append("\"Every morning is too much right now\" is change") }
+        if places.contains(.milestone) { examples.append("\"I ran the whole loop without stopping\" is milestone") }
         examples.append("\"I can't decide what to say no to\" is activity")
 
         return """

@@ -39,6 +39,9 @@ struct PlaceCard: View {
     /// Once the person has chosen, a late guess stays out of the way.
     @State private var hasChosen = false
     @State private var showsDetail = false
+    @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
+    @State private var milestone: MilestoneDraft
+    @State private var hasMatched = false
 
     private enum Reading: Equatable {
         case waiting, reading
@@ -64,12 +67,14 @@ struct PlaceCard: View {
         words = note.text
         _place = State(initialValue: place)
         _areas = State(initialValue: note.areas)
+        _milestone = State(initialValue: MilestoneDraft(words: note.text, areas: note.areas))
     }
 
     private var keepTitle: String {
         switch place {
         case .form, .activity: "Open it"
         case .page: "Keep going"
+        case .milestone: "Mark it"
         default: "Keep it"
         }
     }
@@ -77,7 +82,7 @@ struct PlaceCard: View {
     private var isReady: Bool {
         switch place {
         case nil: false
-        case .page, .note, .form: true
+        case .page, .note, .milestone, .form: true
         case .line: !lineAreas.isEmpty
         case .activity: activity != nil
         }
@@ -110,6 +115,7 @@ struct PlaceCard: View {
         .modifier(FieldSurface(isActive: true))
         .animation(.easeInOut(duration: 0.2), value: place)
         .task { await read() }
+        .onChange(of: place, initial: true) { _, place in if place == .milestone { match() } }
     }
 
     // MARK: The guess
@@ -187,6 +193,7 @@ struct PlaceCard: View {
         if let area = guess.area {
             if guess.place == .line, lineAreas.isEmpty { lineAreas = [area] }
             if guess.place == .note || guess.place == .page, areas.isEmpty { areas = [area] }
+            if guess.place == .milestone, milestone.areas.isEmpty { milestone.areas = [area] }
         }
         if activity == nil { activity = suggested }
         note.opensWithFeeling = guess.isFeeling
@@ -230,6 +237,8 @@ struct PlaceCard: View {
             under("Which part of life is it for? You can choose later.") { AreaPicker(selection: $areas) }
         case .note:
             under("What is it about? Leave it open if you like.") { AreaPicker(selection: $areas) }
+        case .milestone:
+            MilestoneFields(draft: $milestone, pages: pages).padding(.bottom, 16)
         case .line:
             under(replaced) { AreaPicker(selection: $lineAreas, isSingle: true) }
         case .activity:
@@ -287,6 +296,7 @@ struct PlaceCard: View {
         switch place {
         case .page: keepPage()
         case .note: keepNote()
+        case .milestone: mark()
         case .line: keepLine()
         case .form: changeForm()
         case .activity: if let activity { start(activity) }
@@ -320,6 +330,32 @@ struct PlaceCard: View {
             note.keepGoing()
             try? context.save()
             begin()
+        }))
+    }
+
+    private var pages: [Note] { notes.filter { $0.isPage && !$0.key.isEmpty } }
+
+    /// Fills in the page that shares their words, once. It's theirs to change.
+    private func match() {
+        guard !hasMatched else { return }
+        hasMatched = true
+        let found = MilestoneDraft(words: words, areas: milestone.areas.isEmpty ? areas : milestone.areas, pages: pages)
+        milestone = found
+    }
+
+    private func mark() {
+        let page = milestone.isTheOne ? pages.first { $0.key == milestone.pageKey } : nil
+        let ahead = page?.lookingOutFor ?? ""
+        milestone.apply(to: note, pages: pages)
+        try? context.save()
+        Reminders.shared.markHere()
+        let (note, context) = (note, context)
+        kept(Kept(message: note.milestoneOf.isEmpty ? "Marked in your Log." : "Marked on its page and in your Log.", undo: {
+            guard !note.isDeleted, note.modelContext != nil else { return }
+            note.stopBeingMilestone()
+            note.keptAt = nil
+            if let page, !page.isDeleted, page.lookingOutFor.isEmpty { page.lookingOutFor = ahead }
+            try? context.save()
         }))
     }
 

@@ -29,13 +29,15 @@ struct AreaView: View {
 
     private var name: String { areas.name(of: area) }
     private var season: Season? { seasons.first { $0.endedAt == nil } }
-    private var touched: [LogItem] { LogItem.all(entries, notes.filter { !$0.isUnderway && !$0.isResting }).filter { $0.areas.contains(area) } }
+    private var touched: [LogItem] { LogItem.all(entries, notes.filter { !$0.isUnderway && !$0.isResting && !$0.isMilestone }).filter { $0.areas.contains(area) } }
     /// The commitment's page, which This season already shows.
     private var promise: Note? {
         guard let season, season.areas.contains(area) else { return nil }
         return SeasonPage.page(of: season, in: notes)
     }
     private var underway: [Note] { notes.filter { $0.isUnderway && $0.areas.contains(area) && $0.key != promise?.key } }
+    private var milestones: [Note] { notes.filter { $0.isMilestone && $0.areas.contains(area) }.sorted { $0.day > $1.day } }
+    private var yours: [Note] { notes.filter { !$0.yours.isEmpty && $0.areas.contains(area) } }
     private var resting: [Note] { notes.filter { $0.isResting && $0.areas.contains(area) } }
     private var kept: [WorkbookPage] { pages.filter { $0.keptAt != nil && $0.activity.area == area } }
 
@@ -57,6 +59,8 @@ struct AreaView: View {
                     line
                 }
                 if let season { thisSeason(season) }
+                if !milestones.isEmpty { marked }
+                if !yours.isEmpty { YoursNow(notes: yours, opens: true) }
                 if !underway.isEmpty { pages("Under way", underway) }
                 if Together.shared.isAvailable { together }
                 if !touched.isEmpty { lately }
@@ -129,6 +133,19 @@ struct AreaView: View {
                     try? context.save()
                 }
                 .buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
+        }
+    }
+
+    /// A short list. The petal doesn't fill by itself, because how close this
+    /// part of life feels is only the person's to say.
+    private var marked: some View {
+        section("Milestones") {
+            MilestoneList(notes: Array(milestones.prefix(3)), showsArea: false)
+            if milestones.count > 3 {
+                Button("See all in Log") { AppState.shared.openLog(area, milestones: true) }
+                    .buttonStyle(.outline)
+                    .padding(.top, 4)
             }
         }
     }

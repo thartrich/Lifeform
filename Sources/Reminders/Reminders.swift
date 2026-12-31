@@ -88,6 +88,8 @@ final class AppState {
     var workbookArea: String?
     /// The area Log is showing. nil shows every entry.
     var logArea: String?
+    /// Log shows only milestones.
+    var logMilestones = false
 
     /// Goes to an area's page, or to the whole life.
     func openLife(_ area: String?) {
@@ -125,8 +127,9 @@ final class AppState {
         section = .workbook
     }
 
-    func openLog(_ area: String?) {
+    func openLog(_ area: String?, milestones: Bool = false) {
         logArea = area
+        logMilestones = milestones
         section = .log
     }
 }
@@ -305,7 +308,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private var waitingPages: [Waiting] {
         let all = (try? container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
         let mine = all.compactMap { note -> Waiting? in
-            guard note.isUnderway, note.passes < 3, !note.key.isEmpty, let day = note.askAt else { return nil }
+            guard note.isUnderway, note.passes < 3, !note.key.isEmpty, let day = note.nextDay else { return nil }
+            if note.isGrowing, let habit = note.habit, habit.askAt == day {
+                return Waiting(key: note.key, day: day, step: habit.words, question: Habit.question, note: note)
+            }
             return Waiting(key: note.key, day: day, step: note.step.trimmed, question: Ask.how.questions[0], note: note)
         }
         let joint = Together.shared.waitingSteps.map {
@@ -397,7 +403,16 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 content.body = "Your words are here whenever you want them."
             }
         }
+        // In the first weeks, one that's going out anyway carries the habit's
+        // words above its own. It never adds one.
+        if showsWords, note.kind == .set || note.kind == .carry, let habit = habitWords(on: note.date) { content.title = habit }
         return content
+    }
+
+    private func habitWords(on date: Date) -> String? {
+        let all = (try? container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
+        guard let habit = Habit.growing(in: all)?.habit, habit.isReminded(on: date), !Care.isNeeded(for: habit.words) else { return nil }
+        return habit.words
     }
 
     var openSeason: Season? {

@@ -22,8 +22,8 @@ struct InsightsView: View {
             .max { $0.createdAt < $1.createdAt }
     }
     private var attention: Attention {
-        let kept = notes.filter { $0.keptAt != nil && !$0.isFromSeason && interval.holds($0.createdAt) }
-        return Attention(marks: entries.map { ($0.date, $0.areas) } + kept.map { ($0.createdAt, $0.areas) },
+        let kept = notes.filter { $0.keptAt != nil && !$0.isFromSeason && interval.holds($0.day) }
+        return Attention(marks: entries.map { ($0.date, $0.areas) } + kept.map { ($0.day, $0.areas) },
                          interval: interval)
     }
     private var isCurrentPeriod: Bool { interval.holds(Date()) }

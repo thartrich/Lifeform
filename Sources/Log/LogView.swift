@@ -10,19 +10,27 @@ struct LogView: View {
     @State private var letGo: LogItem?
 
     private var items: [LogItem] { LogItem.all(entries, notes) }
+    private var hasMilestones: Bool { state.logMilestones || notes.contains(where: \.isMilestone) }
     private var shown: [LogItem] {
+        let items = state.logMilestones ? items.filter(\.isMilestone) : items
         guard let area = state.logArea else { return items }
         return items.filter { $0.areas.contains(area) }
     }
     /// The tabs arrive with the first area someone marks.
-    private var showsTabs: Bool { state.logArea != nil || items.contains { !$0.areas.isEmpty } }
+    private var showsTabs: Bool { hasMilestones || state.logArea != nil || items.contains { !$0.areas.isEmpty } }
 
     @ViewBuilder
     private var nothingTouched: some View {
-        if shown.isEmpty, let area = state.logArea {
-            Text("No days have touched \(AreaStore.shared.name(of: area)) yet.")
-                .font(.lfBody)
-                .foregroundStyle(.secondary)
+        if shown.isEmpty, state.logMilestones || state.logArea != nil {
+            Group {
+                if state.logMilestones {
+                    Text("No milestones here yet.")
+                } else if let area = state.logArea {
+                    Text("No days have touched \(AreaStore.shared.name(of: area)) yet.")
+                }
+            }
+            .font(.lfBody)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -66,7 +74,7 @@ struct LogView: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if showsTabs { AreaTabs(selection: $state.logArea).padding(.bottom, 20) }
+                if showsTabs { tabs.padding(.bottom, 20) }
                 nothingTouched
                 ForEach(shown) { item in
                     NavigationLink(value: item) {
@@ -91,7 +99,7 @@ struct LogView: View {
     private var list: some View {
         List {
             if showsTabs {
-                AreaTabs(selection: $state.logArea)
+                tabs
                     .padding(.vertical, 6)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -114,6 +122,22 @@ struct LogView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
     }
     #endif
+
+    /// Milestones have a tab of their own, beside the parts of life.
+    private var tabs: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if hasMilestones {
+                Picker("Show", selection: $state.logMilestones) {
+                    Text("Everything").tag(false)
+                    Text("Milestones").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 280)
+            }
+            AreaTabs(selection: $state.logArea)
+        }
+    }
 
     private var isLettingGo: Binding<Bool> {
         Binding { letGo != nil } set: { if !$0 { letGo = nil } }
@@ -149,6 +173,7 @@ struct LogItemView: View {
         case .entry(let entry): EntryDetailView(entry: entry)
         case .note(let note):
             if Together.shared.page(note.jointKey) != nil { JointPageView(pageKey: note.jointKey) }
+            else if note.isMilestone { MilestoneView(note: note) }
             else if note.isPage { ThoughtView(note: note) } else { NoteView(note: note) }
         }
     }
@@ -158,6 +183,7 @@ struct NoteRow: View {
     let note: Note
 
     private var kind: String {
+        if note.isMilestone { return ", milestone" }
         if !note.jointKey.isEmpty { return ", together" }
         if note.isUnderway { return ", under way" }
         if note.isPage { return note.isResting ? ", resting" : ", finished" }
@@ -167,15 +193,18 @@ struct NoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(note.createdAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + kind)
+                Text(note.day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + kind)
                     .eyebrow()
                 Spacer(minLength: 12)
                 AreaDots(areas: note.areas)
             }
-            Text(note.text)
-                .font(.lfBodyMedium)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if note.isMilestone { MilestoneMark(areas: note.areas) }
+                Text(note.text)
+                    .font(.lfBodyMedium)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
         }
         .padding(.vertical, 4)
     }
@@ -185,6 +214,7 @@ struct NoteRow: View {
 struct NoteView: View {
     let note: Note
     @Environment(\.modelContext) private var context
+    @State private var marking = false
 
     var body: some View {
         ScrollView {
@@ -206,6 +236,9 @@ struct NoteView: View {
                     }
                     .buttonStyle(.outline)
                     Text("It gets its own page, and a question to begin.").font(.lfCallout).foregroundStyle(.secondary)
+                    if note.jointKey.isEmpty {
+                        Button("Mark it as a milestone") { marking = true }.buttonStyle(.outline).padding(.top, 6)
+                    }
                 }
             }
             .column()
@@ -213,6 +246,7 @@ struct NoteView: View {
         .scrollEdgeEffectStyle(.soft, for: .top)
         .background(Paper())
         .navigationTitle(note.createdAt.formatted(.dateTime.month(.abbreviated).day()))
+        .sheet(isPresented: $marking) { MarkMilestoneView(note: note) }
     }
 }
 

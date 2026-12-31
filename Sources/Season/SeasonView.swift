@@ -9,7 +9,7 @@ struct SeasonView: View {
     @AppStorage(SettingsKey.values) private var values = ""
 
     @State private var editing: SeasonSheet?
-    @State private var confirmEnd = false
+    @State private var closing: Season?
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     private var past: [Season] { seasons.filter { $0.endedAt != nil } }
@@ -27,7 +27,10 @@ struct SeasonView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle("Season")
+            // A milestone leads to its page here, too.
+            .navigationDestination(for: LifeStop.self) { LifeStopView(stop: $0) }
         }
+        .sheet(item: $closing) { SeasonCloseView(season: $0) }
         .sheet(item: $editing) { sheet in
             switch sheet {
             case .new: SeasonEditor(season: nil)
@@ -101,17 +104,10 @@ struct SeasonView: View {
                 }
             }
 
-            Button("Close this season") { confirmEnd = true }
+            Button("Close this season…") { closing = season }
                 .buttonStyle(.plain)
                 .font(.lfCallout)
                 .foregroundStyle(Theme.tealLabel)
-                .confirmationDialog("Close this season?", isPresented: $confirmEnd, titleVisibility: .visible) {
-                    Button("Close it") {
-                        SeasonPage.close(season, context)
-                    }
-                } message: {
-                    Text("It stays below, with everything you wrote. You can begin the next one whenever you like.")
-                }
         }
     }
 
@@ -223,14 +219,24 @@ struct SeasonView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Past seasons").eyebrow()
             ForEach(past) { season in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(season.title).font(.lfTitle3)
-                    if !season.commitment.isEmpty { Text(season.commitment).font(.lfBody) }
-                    HStack(spacing: 10) {
-                        Text(season.span).font(.lfCaption).foregroundStyle(.secondary)
-                        AreaDots(areas: season.areas)
+                NavigationLink { PastSeasonView(season: season) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(season.title).font(.lfTitle3)
+                            if !season.commitment.isEmpty { Text(season.commitment).font(.lfBody) }
+                            HStack(spacing: 10) {
+                                Text(season.span).font(.lfCaption).foregroundStyle(.secondary)
+                                AreaDots(areas: season.areas)
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
                     }
+                    .foregroundStyle(Theme.ink)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
         }
     }

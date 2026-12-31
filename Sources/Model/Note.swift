@@ -44,6 +44,17 @@ final class Note {
     /// Nothing anyone said there is copied here.
     var jointKey: String = ""
 
+    // A milestone: the day it happened, the page it came from and what made
+    // it possible. See Growing/Milestones.swift.
+    var milestoneOn: Date?
+    var milestoneOf: String = ""
+    var madePossible: String = ""
+    /// The moment this page is looking out for, named ahead.
+    var lookingOutFor: String = ""
+
+    /// The habit growing here and the ones that became theirs, encoded.
+    private var habitData: Data?
+
     init(_ text: String, createdAt: Date = Date()) {
         self.text = text
         self.createdAt = createdAt
@@ -53,6 +64,11 @@ final class Note {
     var said: [Said] {
         get { saidData.flatMap { try? JSONDecoder().decode([Said].self, from: $0) } ?? [] }
         set { saidData = try? JSONEncoder().encode(newValue) }
+    }
+
+    var habits: [Habit] {
+        get { habitData.flatMap { try? JSONDecoder().decode([Habit].self, from: $0) } ?? [] }
+        set { habitData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
     }
 }
 
@@ -71,7 +87,10 @@ extension Note {
     }
 
     var nextAsk: Ask {
-        if let last = said.last { return Ask.next(after: last.ask) }
+        if let last = lastAnswer {
+            // A step that became a habit isn't asked about again.
+            return last.ask.isStep && step.isEmpty ? .fit : Ask.next(after: last.ask)
+        }
         return opensWithFeeling || Feeling.isMain(in: text) ? .feel : .want
     }
 
@@ -124,14 +143,23 @@ extension Note {
 
     /// Ready to come back on Today. After three passes it stays on its page.
     func isReady(_ now: Date = Date()) -> Bool {
-        guard isUnderway, passes < 3, let askAt else { return false }
-        return askAt <= now
+        guard isUnderway, passes < 3, let nextDay else { return false }
+        return nextDay <= now
     }
 
     /// Not today, so tomorrow at the earliest.
     func pass(_ now: Date = Date(), calendar: Calendar = .current) {
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
         passes += 1
-        askAt = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        if habitIsDue(now) {
+            habits = habits.map { habit in
+                var habit = habit
+                if habit.mineSince == nil { habit.askAt = tomorrow }
+                return habit
+            }
+            guard let askAt, askAt <= now else { return }
+        }
+        askAt = tomorrow
     }
 }
 
@@ -145,7 +173,7 @@ enum LogItem: Hashable, Identifiable {
     var date: Date {
         switch self {
         case .entry(let entry): entry.date
-        case .note(let note): note.createdAt
+        case .note(let note): note.day
         }
     }
 
@@ -154,6 +182,11 @@ enum LogItem: Hashable, Identifiable {
         case .entry(let entry): entry.areas
         case .note(let note): note.areas
         }
+    }
+
+    var isMilestone: Bool {
+        if case .note(let note) = self { return note.isMilestone }
+        return false
     }
 
     /// Newest first. A note that's still waiting on Today isn't in the Log yet.

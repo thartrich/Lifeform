@@ -24,18 +24,23 @@ struct QuestionCard: View {
     /// How many answers there were when the question was last settled. Once
     /// it is, it doesn't change under someone who's writing.
     @State private var settledAt: Int?
+    /// Set while it's about a habit instead.
+    @State private var habit: HabitCard.Step?
+    @Query private var notes: [Note]
 
     init(note: Note, change: (() -> Void)? = nil, done: @escaping (_ needsCare: Bool) -> Void) {
         _note = Bindable(wrappedValue: note)
         self.change = change
         self.done = done
         _offersArea = State(initialValue: note.areas.isEmpty)
+        // On its day, the habit's question takes the place of the page's own.
+        _habit = State(initialValue: note.habitIsDue() ? .ask : nil)
     }
 
     private var isChoosing: Bool { settledAt != said.count && canChoose }
     /// The first question and "How did it go?" are always the same.
     private var canChoose: Bool {
-        guard ask != .want, ask != .feel, ask != .how, note.pickedQuestion.isEmpty, note.draft.isEmpty, let last = said.last else { return false }
+        guard ask != .want, ask != .feel, ask != .how, note.pickedQuestion.isEmpty, note.draft.isEmpty, let last = note.lastAnswer else { return false }
         return !Care.isNeeded(for: last.text) && Placer.unavailableReason == nil
     }
 
@@ -58,8 +63,12 @@ struct QuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            before
-            if isChoosing { choosing } else { asking }
+            if let habit {
+                HabitCard(note: note, start: habit, done: done)
+            } else {
+                before
+                if isChoosing { choosing } else { asking }
+            }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -87,7 +96,7 @@ struct QuestionCard: View {
 
     /// A few seconds at most. Then the first in the list is asked.
     private func choose() async {
-        guard isChoosing, let last = said.last else {
+        guard habit == nil, isChoosing, let last = note.lastAnswer else {
             settledAt = said.count
             return
         }
@@ -125,7 +134,44 @@ struct QuestionCard: View {
                 }
             }
             buttons
+            if canBecomeHabit { offer }
         }
+    }
+
+    /// Beside "How did it go?", for a step they tried. One grows at a time.
+    private var canBecomeHabit: Bool {
+        ask == .how && !note.step.isEmpty && note.habit == nil && Habit.growing(in: notes) == nil
+    }
+
+    private var offer: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Would you like this to become a habit?").font(.lfBodyMedium)
+                Text("It would be something tiny you do after a moment your day already has.")
+                    .font(.lfCallout)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+            }
+            Button("Make it a habit", action: makeHabit).buttonStyle(OutlineButtonStyle(isSmall: true))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SoftFill())
+    }
+
+    /// What they've written about how it went is kept first.
+    private func makeHabit() {
+        dictation.release()
+        let words = note.draft.trimmed
+        if words.isEmpty || Ask.isUnsure(words) {
+            note.draft = ""
+        } else {
+            note.answer(words, to: ask, question: question, quote: quote, again: again)
+            answered += 1
+            Reminders.shared.markHere()
+        }
+        try? context.save()
+        if Care.isNeeded(for: words) { finish(needsCare: true) } else { withAnimation { habit = .make } }
     }
 
     private var questionText: Text {
@@ -240,8 +286,10 @@ struct PickUpCard: View {
                 Text("Pick it up again").font(.lfCallout).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(note.step.isEmpty ? note.text : note.step).font(.lfTitle3).lineSpacing(3)
-                if !note.step.isEmpty {
+                Text(note.habitIsDue() ? Habit.question : (note.step.isEmpty ? note.text : note.step)).font(.lfTitle3).lineSpacing(3)
+                if note.habitIsDue(), let habit = note.habit {
+                    Text(habit.words).font(.lfCallout).foregroundStyle(.secondary)
+                } else if !note.step.isEmpty {
                     Text("From “\(note.text)”").font(.lfCallout).foregroundStyle(.secondary).lineLimit(2)
                 }
             }

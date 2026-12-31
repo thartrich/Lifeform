@@ -18,6 +18,19 @@ struct ThoughtView: View {
     @State private var isFinishing = false
     @State private var removing: Said?
     @State private var designing = false
+    @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
+    @State private var marking: Marking?
+    @State private var isNaming = false
+    @State private var isShaping = false
+
+    private enum Marking: String, Identifiable {
+        case new, happened
+        var id: Self { self }
+    }
+
+    private var milestones: [Note] { notes.filter { $0.isMilestone && !note.key.isEmpty && $0.milestoneOf == note.key } }
+    /// The habit growing on another page.
+    private var other: Note? { Habit.growing(in: notes).flatMap { $0.key == note.key ? nil : $0 } }
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     /// The open season, when this is its commitment.
@@ -40,9 +53,14 @@ struct ThoughtView: View {
                         isAsking = false
                         showsCare = needsCare
                     }
-                } else if note.isUnderway {
-                    step
+                } else {
+                    if let habit = note.habit { GrowingHabit(note: note, habit: habit, other: other) { isShaping = true } }
+                    if note.isUnderway { step }
                 }
+                if !note.lookingOutFor.isEmpty {
+                    LookingOutFor(note: note) { marking = .happened } change: { isNaming = true }
+                }
+                if !note.yours.isEmpty { YoursNow(notes: [note]) }
                 if let promise { commitment(promise) }
                 // Near the top until there's one, so it isn't missed.
                 if note.areas.isEmpty, !note.isFromSeason { about }
@@ -64,6 +82,9 @@ struct ThoughtView: View {
         .sheet(isPresented: $isPromising) { PromiseView(note: note, season: season) }
         .sheet(isPresented: $isChanging) { if let promise { FormChangeView(season: promise) } }
         .sheet(item: $opened) { ActivityView(start: $0) }
+        .sheet(item: $marking) { MarkMilestoneView(page: note, happened: $0 == .happened) }
+        .sheet(isPresented: $isNaming) { NameAheadView(note: note) }
+        .sheet(isPresented: $isShaping) { HabitEditView(note: note) }
         .sheet(isPresented: $isFinishing) { FinishView(note: note) }
         .modifier(DesignTogether(isPresented: $designing, areas: note.areas, offered: note.text))
         .confirmationDialog("Remove this answer?", isPresented: isRemoving, titleVisibility: .visible, presenting: removing) { answer in
@@ -120,12 +141,17 @@ struct ThoughtView: View {
             Text("What you've said").eyebrow()
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(moments) { moment in
-                    line(moment.date, moment.title, moment.words)
-                        .contextMenu {
-                            if let answer = moment.answer {
-                                Button("Remove…", systemImage: "trash", role: .destructive) { removing = answer }
+                    if let milestone = moment.milestone {
+                        NavigationLink(value: LifeStop.log(.note(milestone))) { MilestoneRow(note: milestone, showsArea: false) }
+                            .buttonStyle(.plain)
+                    } else {
+                        line(moment.date, moment.title, moment.words)
+                            .contextMenu {
+                                if let answer = moment.answer {
+                                    Button("Remove…", systemImage: "trash", role: .destructive) { removing = answer }
+                                }
                             }
-                        }
+                    }
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
                 line(note.createdAt, "Your first words", note.text)
@@ -139,6 +165,7 @@ struct ThoughtView: View {
         let title: String
         let words: String
         var answer: Said?
+        var milestone: Note?
     }
 
     /// Answers, and the forms the commitment has taken since it was this page.
@@ -150,7 +177,10 @@ struct ThoughtView: View {
                 Moment(id: "form \(change.date.timeIntervalSince1970)", date: change.date, title: "The commitment's new form", words: change.to)
             }
         }
-        return (answers + changes).sorted { $0.date > $1.date }
+        let marked = milestones.enumerated().map { index, note in
+            Moment(id: "milestone \(index)", date: note.day, title: "Milestone", words: note.text, milestone: note)
+        }
+        return (answers + changes + marked).sorted { $0.date > $1.date }
     }
 
     // MARK: The commitment and the workbook
@@ -251,7 +281,18 @@ struct ThoughtView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Where it could go").eyebrow()
             CardGroup {
+                row("Mark a milestone", "A moment worth marking, in your own words") { marking = .new }
                 if note.isUnderway {
+                    if note.lookingOutFor.isEmpty {
+                        row("Name a moment to look out for", "Something to work towards, with no date") { isNaming = true }
+                    }
+                    if note.canBecomeHabit {
+                        if let other, let habit = other.habit {
+                            row("Make a habit of it", "One grows at a time, and “\(habit.words)” is growing now") { AppState.shared.openPage(other) }
+                        } else {
+                            row("Make a habit of it", "Something tiny, after a moment your day already has") { isShaping = true }
+                        }
+                    }
                     activityMenu
                     if promise == nil {
                         row("Make it this season's commitment", "Filled in from what you've said") { isPromising = true }
@@ -261,6 +302,7 @@ struct ThoughtView: View {
                     }
                     row("Let it rest", "It stays here, and Today won't bring it up") {
                         note.restingSince = Date()
+                        note.pauseHabit()
                         isAsking = false
                     }
                     row("Finish it", "Say what you want to remember, if you like") { isFinishing = true }
@@ -313,6 +355,7 @@ private struct FinishView: View {
             }
             note.askAt = nil
             note.finishedAt = Date()
+            note.pauseHabit()
             try? context.save()
             Task { await Reminders.shared.reschedule() }
         } content: {
@@ -328,11 +371,16 @@ private struct FinishView: View {
 struct ThoughtRow: View {
     let note: Note
 
+    private var next: String {
+        if note.isGrowing, let habit = note.habit { return "Growing: \(habit.words)" }
+        return note.step.isEmpty ? "The next question waits here" : "Next: \(note.step)"
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(note.text).font(.lfTitle3).lineSpacing(3).lineLimit(3)
-                Text(note.isResting ? note.standing : (note.step.isEmpty ? "The next question waits here" : "Next: \(note.step)"))
+                Text(note.isResting ? note.standing : next)
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)

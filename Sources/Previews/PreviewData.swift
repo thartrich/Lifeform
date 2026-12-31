@@ -59,6 +59,20 @@ enum PreviewData {
                                      to: "Write before email, one morning a week.",
                                      reason: "Two was more than this month has room for.")]
         container.mainContext.insert(season)
+        let page = Note("Let's get started on some fitness goals", createdAt: calendar.date(byAdding: .day, value: -30, to: Date())!)
+        page.areas = ["Personal"]
+        page.keepGoing()
+        page.answer("Hike all day with Sam and not be the slow one.", to: .want, question: Ask.want.questions[0], again: .never)
+        page.lookingOutFor = "Hike all day with Sam"
+        page.beginHabit(moment: "I pour my coffee", action: "shoes on and out the door", now: calendar.date(byAdding: .day, value: -20, to: Date())!)
+        page.moveHabit(to: .sometimes)
+        container.mainContext.insert(page)
+        let moment = Note("Ran the whole loop without stopping.")
+        moment.keptAt = Date()
+        moment.milestoneOn = calendar.date(byAdding: .day, value: -4, to: Date())
+        moment.milestoneOf = page.key
+        moment.areas = ["Personal"]
+        container.mainContext.insert(moment)
         let week = Period.week.interval(containing: Date())
         container.mainContext.insert(PeriodReflection(
             period: .week, start: week.start, entryCount: -1,

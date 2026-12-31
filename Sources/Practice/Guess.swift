@@ -32,7 +32,7 @@ struct Guess: Equatable {
         let clue = value(of: "clue", in: reply).flatMap { NextQuestion.phrase($0, in: words, atLeast: 2) }
         let area = value(of: "area", in: reply).flatMap { pick($0, from: areas) }
         let isPointed = clue.map { !Feeling.pointsNowhere($0) } ?? false
-        return Guess(place: place, area: isPointed && [.page, .note, .line].contains(place) ? area : nil, isFeeling: word == feeling)
+        return Guess(place: place, area: isPointed && [.page, .note, .milestone, .line].contains(place) ? area : nil, isFeeling: word == feeling)
     }
 
     /// The word the model answers with for a feeling, which gets a page.
@@ -126,6 +126,7 @@ extension Place {
         switch self {
         case .page: "keep"
         case .note: "note"
+        case .milestone: "milestone"
         case .line: "line"
         case .form: "change"
         case .activity: "activity"
@@ -137,6 +138,7 @@ extension Place {
         switch self {
         case .page: area.map { "something to keep going with, on \($0)" } ?? "something to keep going with"
         case .note: area.map { "a note about \($0)" } ?? "a note"
+        case .milestone: "a milestone"
         case .line: area.map { "a line for \($0)" } ?? "a line for a part of your life"
         case .form: "a change to your commitment"
         case .activity: activity.map { "something for \($0)" } ?? "something to work through"

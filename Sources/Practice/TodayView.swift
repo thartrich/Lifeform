@@ -54,8 +54,9 @@ struct TodayView: View {
     private var asking: Note? { notes.first { $0.isUnderway && $0.persistentModelID == state.asking } }
     /// The one that has waited longest since its day.
     private var ready: Note? {
-        notes.filter { $0.isReady() }.min { ($0.askAt ?? .distantFuture) < ($1.askAt ?? .distantFuture) }
+        notes.filter { $0.isReady() }.min { ($0.nextDay ?? .distantFuture) < ($1.nextDay ?? .distantFuture) }
     }
+    private var growing: Note? { Habit.growing(in: notes) }
     /// A joint page whose day has come.
     private var joint: JointPage? { Together.shared.ready() }
     private var places: [Place] {
@@ -73,7 +74,8 @@ struct TodayView: View {
                     // One thing at a time: the rest waits while a thought is open.
                     if waiting == nil, asking == nil {
                         practice.simultaneousGesture(leave)
-                        if let joint, ready == nil || (Together.shared.side(of: joint)?.askAt ?? .distantFuture) < (ready?.askAt ?? .distantFuture) {
+                        if let growing { HabitLine(note: growing).simultaneousGesture(leave) }
+                        if let joint, ready == nil || (Together.shared.side(of: joint)?.askAt ?? .distantFuture) < (ready?.nextDay ?? .distantFuture) {
                             JointPickUpCard(page: joint)
                         } else if let ready { pickUp(ready) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
                     }
@@ -90,7 +92,11 @@ struct TodayView: View {
             .background(Paper())
             .navigationTitle("Today")
             // Looks again at Apple Intelligence after a trip to Settings.
-            .onChange(of: scenePhase) { _, phase in if phase == .active { looks += 1 } }
+            .onChange(of: scenePhase) { _, phase in 
+                guard phase == .active else { return }
+                looks += 1
+                forgetOldTap()
+            }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -110,6 +116,7 @@ struct TodayView: View {
             }
             #endif
         }
+        .onAppear(perform: forgetOldTap)
         .onAppear { if let waiting, Care.isNeeded(for: waiting.text) { showsCare = true } }
         .sheet(item: $openedActivity) { ActivityView(start: $0) }
         .sheet(item: $changing) { start in
@@ -130,6 +137,12 @@ struct TodayView: View {
     /// iPhone's keyboard away. What's typed stays.
     private var leave: some Gesture {
         TapGesture().onEnded { isTyping = false }
+    }
+
+    /// "Did it" was only for the day it was tapped.
+    private func forgetOldTap() {
+        notes.forEach { $0.forgetOldTap() }
+        try? context.save()
     }
 
     // MARK: Greeting

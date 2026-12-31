@@ -15,6 +15,8 @@ enum Ask: String, Codable, CaseIterable {
     case feel, eased, need
     /// What they want to remember, when they finish. It isn't asked in turn.
     case remember
+    /// About a habit that's growing. It isn't asked in turn either.
+    case habit
 
     var questions: [String] {
         switch self {
@@ -28,6 +30,7 @@ enum Ask: String, Codable, CaseIterable {
         case .feel: Feeling.questions(for: "")
         case .eased: ["When did it last feel different?", "What helps, even a little?", "What have you tried so far?"]
         case .need: ["What would you like instead?", "What do you need right now?", "What would make it lighter?"]
+        case .habit: ["Does it happen without thinking?"]
         case .remember: ["What do you want to remember from this?"]
         }
     }
@@ -48,7 +51,7 @@ enum Ask: String, Codable, CaseIterable {
         case .eased: .need
         case .need: .step
         case .step, .fit: .how
-        case .how: .fit
+        case .how, .habit: .fit
         case .remember: .step
         }
     }
