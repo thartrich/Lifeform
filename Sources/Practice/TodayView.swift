@@ -193,6 +193,14 @@ struct TodayView: View {
                         .buttonStyle(.borderless)
                         .foregroundStyle(Theme.tealLabel)
                     }
+                    if let see = kept.see {
+                        Button("See it") {
+                            self.kept = nil
+                            see()
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Theme.tealLabel)
+                    }
                     if let undo = kept.undo {
                         Button("Undo") {
                             justSent = nil

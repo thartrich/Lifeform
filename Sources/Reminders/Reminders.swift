@@ -117,6 +117,13 @@ final class AppState {
         lifePath.append(.log(.note(note)))
     }
 
+    /// Goes to a milestone, with the page it came from behind it.
+    func openMilestone(_ note: Note, from page: Note? = nil) {
+        openLife((page ?? note).areas.first)
+        if let page { lifePath.append(.log(.note(page))) }
+        lifePath.append(.log(.note(note)))
+    }
+
     func openPage(key: String) {
         let notes = (try? Keeping.container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
         if let note = notes.first(where: { $0.key == key }) { openPage(note) }

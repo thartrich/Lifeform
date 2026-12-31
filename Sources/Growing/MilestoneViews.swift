@@ -120,13 +120,16 @@ struct MarkMilestoneView: View {
     private let note: Note?
     /// The only page on offer, when it began on one.
     private let origin: String?
+    /// Called with one that's marked from a page.
+    private var marked: (Note) -> Void = { _ in }
 
     @Environment(\.modelContext) private var context
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
     @State private var draft: MilestoneDraft
 
     /// From a page. `happened` starts with the moment it was looking out for.
-    init(page: Note, happened: Bool = false) {
+    init(page: Note, happened: Bool = false, marked: @escaping (Note) -> Void = { _ in }) {
+        self.marked = marked
         note = nil
         origin = page.key
         _draft = State(initialValue: MilestoneDraft(page: page, happened: happened))
@@ -155,11 +158,12 @@ struct MarkMilestoneView: View {
     }
 
     private func save() {
-        let marked = note ?? Note(draft.words.trimmed, createdAt: draft.day)
-        if note == nil { context.insert(marked) }
-        draft.apply(to: marked, pages: pages)
+        let milestone = note ?? Note(draft.words.trimmed, createdAt: draft.day)
+        if note == nil { context.insert(milestone) }
+        draft.apply(to: milestone, pages: pages)
         try? context.save()
         Reminders.shared.markHere()
+        marked(milestone)
     }
 }
 
@@ -170,6 +174,11 @@ struct MilestoneView: View {
     @Environment(\.modelContext) private var context
     @Query private var notes: [Note]
     @State private var editing = false
+    @State private var made = ""
+    @State private var isShaping = false
+    /// The page that what made it possible was given just now.
+    @State private var began: Note?
+    @State private var showsCare = false
 
     private var page: Note? { note.milestoneOf.isEmpty ? nil : notes.first { $0.isPage && $0.key == note.milestoneOf } }
 
@@ -188,13 +197,14 @@ struct MilestoneView: View {
                     }
                 }
                 if let page {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Where it came from").eyebrow()
-                        Quoted(words: page.firstWish.words, note: "What you said on \(page.firstWish.date.formatted(.dateTime.month(.wide).day()))")
+                    VStack(alignment: .leading, spacing: 16) {
+                        WayHereView(way: WayHere.to(note, from: page), areas: note.areas)
                         NavigationLink(value: LifeStop.log(.note(page))) { Text("See its page") }
                             .buttonStyle(OutlineButtonStyle(isSmall: true))
                     }
                 }
+                if showsCare { CareCard { showsCare = false } }
+                next
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Part of").eyebrow()
                     AreaPicker(selection: Binding { note.areas } set: {
@@ -220,6 +230,61 @@ struct MilestoneView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .sheet(isPresented: $editing) { MarkMilestoneView(note: note) }
+        .sheet(isPresented: $isShaping) { HabitFromMilestoneView(milestone: note) { began($0) } }
+    }
+
+    // MARK: What's next
+
+    private var growing: Habit? { Habit.growing(in: notes)?.habit }
+
+    @ViewBuilder
+    private var next: some View {
+        if let began {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("From here").eyebrow()
+                Text("It has its own page now.").font(.lfBody)
+                NavigationLink(value: LifeStop.log(.note(began))) { Text("See its page") }
+                    .buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
+        } else if let step = note.nextStep(isFree: growing == nil) {
+            switch step {
+            case .whatMadeIt:
+                NextStepCard(question: step.question, yes: "Keep it", no: "That's enough for now", canGo: !made.trimmed.isEmpty) {
+                    note.madePossible = made.trimmed
+                    showsCare = Care.isNeeded(for: made)
+                    save()
+                } pass: {
+                    pass()
+                } fields: {
+                    LineField(label: "In your own words", prompt: "Something you did, or someone who helped", text: $made)
+                }
+            case .keepGoing:
+                NextStepCard(quote: step.quote, question: step.question,
+                             detail: growing.map { "One habit grows at a time, and “\($0.words)” is growing now. This can have a page of its own." } ?? "",
+                             yes: growing == nil ? "Make it a habit" : "Give it a page", no: "That's enough for now") {
+                    if growing == nil { isShaping = true } else { began(note.pageToKeepGoing(in: context)) }
+                } pass: {
+                    pass()
+                }
+            case .habit, .room: EmptyView()
+            }
+        }
+    }
+
+    private func began(_ page: Note) {
+        note.passNextStep()
+        withAnimation { began = page }
+        save()
+    }
+
+    private func pass() {
+        withAnimation { note.passNextStep() }
+        save()
+    }
+
+    private func save() {
+        try? context.save()
+        Reminders.shared.markHere()
     }
 }
 

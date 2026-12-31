@@ -66,6 +66,7 @@ struct Habit: Codable, Hashable, Identifiable {
     }
 
     static let question = Ask.habit.questions[0]
+    static let yoursNow = "Yours now"
     static let easierQuestion = "What's made it easier?"
 
     /// The one that's growing now, by its page.
@@ -178,7 +179,7 @@ extension Note {
     func keepHabitAsMine(now: Date = Date()) {
         guard let words = habit?.words else { return }
         changeHabit { $0.mineSince = now; $0.askAt = nil; $0.pausedAt = nil; $0.doneOn = nil }
-        tell("Yours now", words, now)
+        tell(Habit.yoursNow, words, now)
     }
 
     /// What was said about it stays on the page.

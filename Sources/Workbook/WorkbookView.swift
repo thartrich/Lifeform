@@ -266,8 +266,13 @@ struct PageCard: View {
 struct WorkbookPageView: View {
     let page: WorkbookPage
 
+    @Environment(\.modelContext) private var context
+    @Query private var notes: [Note]
     @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
     @State private var opened: ActivityStart?
+
+    /// The page its small thing went to.
+    private var home: Note? { page.noteKey.isEmpty ? nil : notes.first { $0.isPage && $0.key == page.noteKey } }
 
     var body: some View {
         ScrollView {
@@ -283,8 +288,20 @@ struct WorkbookPageView: View {
                         Text("“\(page.smallTry.trimmed)”").font(.lfTitle3).lineSpacing(3).textSelection(.enabled)
                         if nextIntention == page.smallTry.trimmed {
                             Text("Waiting for your next practice.").font(.lfCallout).foregroundStyle(.secondary)
-                        } else {
-                            Button("Carry it") { nextIntention = page.smallTry.trimmed }.buttonStyle(.outline)
+                        }
+                        WrapLayout(spacing: 10) {
+                            if nextIntention != page.smallTry.trimmed {
+                                Button("Carry it") { nextIntention = page.smallTry.trimmed }.buttonStyle(.outline)
+                            }
+                            if let home {
+                                Button("See its page") { AppState.shared.openPage(home) }.buttonStyle(.outline)
+                            } else if page.canKeepGoing {
+                                Button("Keep going with this") {
+                                    page.keepGoing(in: context)
+                                    Reminders.shared.markHere()
+                                }
+                                .buttonStyle(.outline)
+                            }
                         }
                     }
                 }

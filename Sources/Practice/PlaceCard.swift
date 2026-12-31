@@ -7,6 +7,8 @@ struct Kept {
     var undo: (() -> Void)?
     /// Only for a note, which can become more.
     var keepGoing: (() -> Void)?
+    /// Only for a milestone, which shows how it came to be.
+    var see: (() -> Void)?
 }
 
 /// Their words, exactly as they said them, and where they could go. Apple
@@ -356,7 +358,7 @@ struct PlaceCard: View {
             note.keptAt = nil
             if let page, !page.isDeleted, page.lookingOutFor.isEmpty { page.lookingOutFor = ahead }
             try? context.save()
-        }))
+        }, see: { if note.modelContext != nil { AppState.shared.openMilestone(note) } }))
     }
 
     private func keepLine() {

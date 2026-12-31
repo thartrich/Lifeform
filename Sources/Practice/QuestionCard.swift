@@ -289,7 +289,7 @@ struct PickUpCard: View {
                 Text(note.habitIsDue() ? Habit.question : (note.step.isEmpty ? note.text : note.step)).font(.lfTitle3).lineSpacing(3)
                 if note.habitIsDue(), let habit = note.habit {
                     Text(habit.words).font(.lfCallout).foregroundStyle(.secondary)
-                } else if !note.step.isEmpty {
+                } else if !note.step.isEmpty, note.step != note.text {
                     Text("From “\(note.text)”").font(.lfCallout).foregroundStyle(.secondary).lineLimit(2)
                 }
             }

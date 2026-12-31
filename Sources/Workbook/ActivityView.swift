@@ -34,6 +34,8 @@ struct ActivityView: View {
         /// The area's line on My designed life.
         case line
         case close
+        /// The page is kept, and what could follow from it.
+        case kept
     }
 
     @Environment(\.dismiss) private var dismiss
@@ -57,6 +59,10 @@ struct ActivityView: View {
     @State private var isHolding = false
     @State private var stage: Stage
     @State private var isReady = false
+    /// The small thing as it was when the page was last kept.
+    @State private var keptTry = ""
+    /// The page the small thing was given.
+    @State private var began: Note?
     @State private var dictation = Dictation()
 
     private var areaName: String { activity.area.map { AreaStore.shared.name(of: $0) } ?? "" }
@@ -177,6 +183,7 @@ struct ActivityView: View {
                 if let chosen { said(chosen.text, note: "You chose") }
                 AnswerField(text: $lifeLine, dictation: dictation)
             }
+        case .kept: kept
         case .close:
             VStack(alignment: .leading, spacing: 20) {
                 heading("Something to try", "“\(smallTry.trimmed)”")
@@ -184,6 +191,33 @@ struct ActivityView: View {
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)
                     .lineSpacing(3)
+            }
+        }
+    }
+
+    /// The page is safe before anything is offered.
+    private var kept: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            heading(activity.title, "You kept the page.")
+            said(smallTry, note: "One small thing")
+            if let began {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("It has its own page now. In a week, it asks how it went.").font(.lfBody).lineSpacing(3)
+                    Button("See its page") {
+                        dismiss()
+                        AppState.shared.openPage(began)
+                    }
+                    .buttonStyle(OutlineButtonStyle(isSmall: true))
+                }
+            } else {
+                NextStepCard(question: NextStep.activityQuestion, detail: "It gets a page of its own, and asks how it went in a week.",
+                             yes: "Keep going", no: "Just keep the page") {
+                    guard let page else { return dismiss() }
+                    withAnimation { began = page.keepGoing(in: context) }
+                    Reminders.shared.markHere()
+                } pass: {
+                    dismiss()
+                }
             }
         }
     }
@@ -412,6 +446,7 @@ struct ActivityView: View {
             .menuStyle(.button)
             .buttonStyle(.borderless)
             .fixedSize()
+            .disabled(stage == .kept)
             Spacer()
             Color.clear.frame(width: 24, height: 24)
         }
@@ -427,18 +462,22 @@ struct ActivityView: View {
         case .smallTry: "One small thing"
         case .line: "Your line for \(areaName.lowercased())"
         case .close: "Something to try"
+        case .kept: "You kept the page"
         }
     }
 
     private var bottomBar: some View {
         HStack(spacing: 14) {
-            if stage != stages.first {
+            if stage != stages.first, stage != .kept {
                 Button("Back") { step(by: -1) }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             }
             Spacer()
-            if stage == .close {
+            if stage == .kept {
+                // Until they've chosen, the two choices are on the page.
+                if began != nil { Button("Done") { dismiss() }.buttonStyle(.ink) }
+            } else if stage == .close {
                 Button("Keep the page") { keep(carrying: false) }.buttonStyle(.outline)
                 Button("Carry it") { keep(carrying: true) }.buttonStyle(.ink)
             } else if stage == stages.last {
@@ -488,6 +527,7 @@ struct ActivityView: View {
             if activity.id == Activity.whereIStand.id, page.keptAt == nil { items = LifePlaces.shared.placing(items) }
             answers = page.answers
             smallTry = page.smallTry
+            if page.keptAt != nil { keptTry = page.smallTry.trimmed }
             if isWritten { stage = openingQuestion(of: page) }
         } else {
             items = blankItems
@@ -557,7 +597,9 @@ struct ActivityView: View {
         if carrying { nextIntention = smallTry.trimmed }
         try? context.save()
         if page != nil { Reminders.shared.markHere() }
-        dismiss()
+        // One that began on a page went back there. Anything else can go on,
+        // and it's asked once for each small thing.
+        if let page, home == nil, page.canKeepGoing, smallTry.trimmed != keptTry { stage = .kept } else { dismiss() }
     }
 }
 

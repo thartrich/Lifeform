@@ -52,6 +52,10 @@ final class Note {
     /// The moment this page is looking out for, named ahead.
     var lookingOutFor: String = ""
 
+    /// What was said last when they passed on a next step here, so the same one
+    /// isn't offered again. See Growing/NextStep.swift.
+    var passedOn: String = ""
+
     /// The habit growing here and the ones that became theirs, encoded.
     private var habitData: Data?
 

@@ -22,6 +22,10 @@ struct ThoughtView: View {
     @State private var marking: Marking?
     @State private var isNaming = false
     @State private var isShaping = false
+    @State private var room = ""
+    /// Marked just now, to open once the sheet has closed.
+    @State private var marked: Note?
+    @State private var showsMore = false
 
     private enum Marking: String, Identifiable {
         case new, happened
@@ -31,6 +35,13 @@ struct ThoughtView: View {
     private var milestones: [Note] { notes.filter { $0.isMilestone && !note.key.isEmpty && $0.milestoneOf == note.key } }
     /// The habit growing on another page.
     private var other: Note? { Habit.growing(in: notes).flatMap { $0.key == note.key ? nil : $0 } }
+
+    /// The one next step this page can offer now.
+    private var offer: NextStep? { showsCare ? nil : note.nextStep(isFree: other == nil) }
+    private func isHabit(_ offer: NextStep?) -> Bool {
+        if case .habit = offer { return true }
+        return false
+    }
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     /// The open season, when this is its commitment.
@@ -54,8 +65,10 @@ struct ThoughtView: View {
                         showsCare = needsCare
                     }
                 } else {
+                    // One thing at a time: it takes the step's place until it's answered.
+                    if let offer { nextStep(offer) }
                     if let habit = note.habit { GrowingHabit(note: note, habit: habit, other: other) { isShaping = true } }
-                    if note.isUnderway { step }
+                    if note.isUnderway, !isHabit(offer) { step }
                 }
                 if !note.lookingOutFor.isEmpty {
                     LookingOutFor(note: note) { marking = .happened } change: { isNaming = true }
@@ -82,7 +95,10 @@ struct ThoughtView: View {
         .sheet(isPresented: $isPromising) { PromiseView(note: note, season: season) }
         .sheet(isPresented: $isChanging) { if let promise { FormChangeView(season: promise) } }
         .sheet(item: $opened) { ActivityView(start: $0) }
-        .sheet(item: $marking) { MarkMilestoneView(page: note, happened: $0 == .happened) }
+        .sheet(item: $marking, onDismiss: {
+            if let marked { AppState.shared.openMilestone(marked, from: note) }
+            marked = nil
+        }) { MarkMilestoneView(page: note, happened: $0 == .happened) { marked = $0 } }
         .sheet(isPresented: $isNaming) { NameAheadView(note: note) }
         .sheet(isPresented: $isShaping) { HabitEditView(note: note) }
         .sheet(isPresented: $isFinishing) { FinishView(note: note) }
@@ -92,6 +108,44 @@ struct ThoughtView: View {
         } message: { _ in
             Text("The rest of the page stays.")
         }
+    }
+
+    // MARK: What's next
+
+    @ViewBuilder
+    private func nextStep(_ step: NextStep) -> some View {
+        switch step {
+        case .habit:
+            NextStepCard(eyebrow: "Next small step", quote: step.quote, question: step.question, detail: "You tried “\(note.step)”",
+                         yes: "Make it a habit", no: "Not now") {
+                isShaping = true
+            } pass: {
+                pass()
+            }
+        case .room(let habit):
+            NextStepCard(question: step.question, detail: "“\(habit)” just happens now. If there's a moment it could lead to, name it here.",
+                         yes: "Look out for it", no: "That's enough for now", canGo: !room.trimmed.isEmpty) {
+                let words = room.trimmed
+                withAnimation {
+                    note.lookingOutFor = words
+                    note.passNextStep()
+                    showsCare = Care.isNeeded(for: words)
+                }
+                room = ""
+                try? context.save()
+                Reminders.shared.markHere()
+            } pass: {
+                pass()
+            } fields: {
+                LineField(label: "In your own words", prompt: "Something you'd see, hear or do", text: $room)
+            }
+        case .whatMadeIt, .keepGoing: EmptyView()
+        }
+    }
+
+    private func pass() {
+        withAnimation { note.passNextStep() }
+        try? context.save()
     }
 
     // MARK: The step
@@ -277,9 +331,26 @@ struct ThoughtView: View {
         }
     }
 
+    /// Folded while there's a step to take, so the page has one next thing.
+    @ViewBuilder
     private var next: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Where it could go").eyebrow()
+        if note.isUnderway {
+            DisclosureGroup(isExpanded: $showsMore) {
+                choices.padding(.top, 14)
+            } label: {
+                Text("More you can do here").font(.lfBodyMedium).foregroundStyle(Theme.ink)
+            }
+            .tint(Theme.tealLabel)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Where it could go").eyebrow()
+                choices
+            }
+        }
+    }
+
+    private var choices: some View {
+        Group {
             CardGroup {
                 row("Mark a milestone", "A moment worth marking, in your own words") { marking = .new }
                 if note.isUnderway {

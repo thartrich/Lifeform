@@ -540,6 +540,34 @@ struct YoursNow: View {
     }
 }
 
+/// Makes a habit of what made a milestone possible. It gets a page of its own,
+/// so nothing on the page it came from changes.
+struct HabitFromMilestoneView: View {
+    let milestone: Note
+    let made: (Note) -> Void
+
+    @Environment(\.modelContext) private var context
+    @State private var moment = ""
+    @State private var action = ""
+
+    var body: some View {
+        EditorSheet(title: "A micro habit", canSave: !moment.trimmed.isEmpty && !action.trimmed.isEmpty) {
+            let page = milestone.pageToKeepGoing(in: context)
+            page.beginHabit(moment: moment.trimmed, action: action.trimmed)
+            try? context.save()
+            Reminders.shared.markHere()
+            made(page)
+        } content: {
+            VStack(alignment: .leading, spacing: 24) {
+                Text("Something tiny, after a moment your day already has.").font(.lfCallout).foregroundStyle(.secondary)
+                Quoted(words: milestone.madePossible, note: "What made it possible")
+                HabitFields(moment: $moment, action: $action)
+                HabitSentence(moment: moment, action: action)
+            }
+        }
+    }
+}
+
 /// Makes a habit from a page, or changes the one growing there.
 struct HabitEditView: View {
     let note: Note
