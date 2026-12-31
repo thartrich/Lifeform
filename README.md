@@ -23,12 +23,18 @@ To get later changes, choose **Integrate → Pull…** in Xcode. The app's entri
 
 ## About the history
 
-The commits up to December 30, 2026 were added from saved versions of the app, so their dates are when they were added here, not when the work was done.
+The commits so far were added from saved versions of the app, so their dates are when they were added here, not when the work was done.
 
 ## How it works
 
 - **Today.** One field for whatever is on your mind. Apple Intelligence, when it's on, suggests where your words belong, on this device. You can change it, and your words are kept exactly as written.
-- **Something to keep going with.** A thought can have its own page: a question that follows the last answer, one small step, and a day to be asked again. The questions are in `Sources/Practice/Questions.swift`. The season's commitment is one of these pages, a Workbook activity can start from one, and a planned notification can carry its step.
+- **Something to keep going with.** A thought can have its own page: a question that follows the last answer, one small step, and a day to be asked again. A feeling opens with its own questions, and the part of life can be chosen later. The questions are in `Sources/Practice/Questions.swift`, and the ones that open a feeling are in `Feeling.swift` beside it. The season's commitment is one of these pages, a Workbook activity can start from one, and a planned notification can carry its step.
+- **Design something together.** Two to six people share one page on one device: everyone answers alone, then sees every answer, then writes one line. Joint pages have their own store (`Sources/Together`), the questions are in `JointQuestions.swift`, and Apple Intelligence never reads them. While someone else has the device, the turn is all the app shows, and leaving it takes Face ID, Touch ID or the passcode. Face ID needs `NSFaceIDUsageDescription` in the target's Info.
+- **Milestones.** A moment worth marking, in your own words, from Today or a page. One can be named ahead, with no date and no progress. They show on the page, its part of life, in the Log and when a season closes. The code is in `Sources/Growing`.
+- **Micro habits.** A step you tried can become a habit: something tiny, tied to a moment your day already has. One grows at a time. "Did it" clears the line on Today for that day only. What's remembered is decided in one place, `doneOn` in `Growing/Habit.swift`.
+- **A guided month.** Offered after the first two questions of setup, and in Settings. Four parts (Notice, Choose, Try, Keep), one question to carry at a time, and one longer thing to do in each. It moves on when the person does and can be left at any point. Every question and line is in `Sources/Month/MonthWords.swift`, and the rules for what comes next are in `Month.swift` beside it.
+- **Three months with Lifeform.** A guided tour of an invented person, Ines, opened from the first onboarding and from Settings. It only draws what's written in `Sources/Tour/Ines.swift`, so it never reads or changes anyone's own pages.
+- **Full view.** Only in builds run from Xcode (Debug): a switch at the bottom of Settings, always off when the app opens, that fills every screen with the made-up life in `Sources/Previews/FullLife.swift` and `FullDays.swift`. Everything saved goes through `Sources/App/Keeping.swift`, which gives it an in-memory log and choices of its own, so it never touches your pages. A Release, TestFlight or App Store copy doesn't contain it.
 - **My designed life.** A wheel with a petal, a line and a page for each part of your life. You set how full each petal is. Seasons, the Log, Insights and the Workbook all use the same areas.
 - **Workbook.** Hands-on activities for your whole life or one part of it. Each ends with one small thing to try.
 - **Season.** Name the time of life you're in and one commitment for it. Changing the commitment's form keeps the old form, the date and your reason.
