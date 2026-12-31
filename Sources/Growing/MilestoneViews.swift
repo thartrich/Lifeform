@@ -47,7 +47,7 @@ struct MilestoneRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Milestone, \(caption). \(note.text)")
+        .accessibilityLabel("A moment, \(caption). \(note.text)")
     }
 }
 
@@ -143,7 +143,7 @@ struct MarkMilestoneView: View {
         _draft = State(initialValue: MilestoneDraft(page: page, happened: happened))
     }
 
-    /// The season's milestone, now that it's true.
+    /// The season's declaration, now that it's true.
     init(season: Season) {
         self.season = season
         note = nil
@@ -161,11 +161,11 @@ struct MarkMilestoneView: View {
     private var pages: [Note] { notes.filter { $0.isPage && !$0.key.isEmpty } }
 
     var body: some View {
-        EditorSheet(title: note?.isMilestone == true ? "Milestone" : "Mark a milestone",
+        EditorSheet(title: season != nil ? "It's true now" : note?.isMilestone == true ? "Moment" : "Mark a moment",
                     saveTitle: note?.isMilestone == true ? "Save" : "Mark it",
                     canSave: !draft.words.trimmed.isEmpty, save: save) {
             VStack(alignment: .leading, spacing: 24) {
-                LineField(label: "What happened?", prompt: "In your own words", text: $draft.words)
+                LineField(label: season == nil ? "What happened?" : "What's true now?", prompt: "In your own words", text: $draft.words)
                 DatePicker("When was it?", selection: $draft.day, in: ...Date(), displayedComponents: .date)
                     .font(.lfBodyMedium)
                 MilestoneFields(draft: $draft, pages: season == nil ? pages.filter { origin == nil || $0.key == origin } : [])
@@ -247,7 +247,7 @@ struct MilestoneView: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .background(Paper())
-        .navigationTitle("Milestone")
+        .navigationTitle("Moment")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -384,8 +384,8 @@ struct NameAheadView: View {
 
 // MARK: - A season
 
-/// What someone marked in a season, and what became theirs, beside the
-/// commitment. No totals, and nothing about what didn't happen.
+/// A season in their words: what they declared, how it felt, what they marked
+/// and what became theirs. No totals, and nothing about what didn't happen.
 struct SeasonStoryView: View {
     let season: Season
     let notes: [Note]
@@ -399,6 +399,31 @@ struct SeasonStoryView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(season.title).font(.lfDisplay)
                 Text(season.span).font(.lfCallout).foregroundStyle(.secondary)
+            }
+            if !season.lookingOutFor.isEmpty, season.endedAt != nil {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Declaration").eyebrow()
+                    Text(season.lookingOutFor).font(.lfTitle.weight(.bold)).lineSpacing(4).textSelection(.enabled)
+                }
+            }
+            if !season.mindset.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Mindset").eyebrow()
+                    Text(season.mindset).font(.lfTitle3).lineSpacing(3).textSelection(.enabled)
+                }
+            }
+            let serves = season.principleIDs.compactMap { PrincipleStore.shared.principle(id: $0)?.title }
+            if !serves.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Lived out").eyebrow()
+                    Text(serves.joined(separator: ", ")).font(.lfBody).lineSpacing(3)
+                }
+            }
+            if !season.felt.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("How it felt").eyebrow()
+                    FeltList(season: season, limit: opens ? 6 : 4, canRemove: opens)
+                }
             }
             if !season.commitment.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -441,6 +466,7 @@ struct SeasonCloseView: View {
             VStack(alignment: .leading, spacing: 32) {
                 SeasonStoryView(season: season, notes: notes, opens: false)
                 if !season.lookingOutFor.isEmpty { milestone }
+                LivedLineView(season: season, notes: notes)
                 if !ahead.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Did this happen?").eyebrow()
@@ -475,7 +501,7 @@ struct SeasonCloseView: View {
                     MilestoneMark(isAhead: true)
                     Text(season.lookingOutFor).font(.lfTitle3).lineSpacing(3)
                 }
-                Button("It's here") { isHere = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                Button("It's true now") { isHere = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)

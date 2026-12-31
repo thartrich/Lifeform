@@ -133,11 +133,11 @@ struct IntroView: View {
                         Image(systemName: "sunrise")
                     }
                     IntroRow(title: "Live it",
-                             detail: "Close the app and go. Your season keeps the direction.") {
+                             detail: "Close the app and go. Your season keeps how you want to feel, and one tiny habit.") {
                         Image(systemName: "leaf")
                     }
                     IntroRow(title: "Look back",
-                             detail: "Say how it went. No scores, no streaks.") {
+                             detail: "Say how it went and how it felt. No scores, no streaks.") {
                         Image(systemName: "book.closed")
                     }
                 }
@@ -151,7 +151,7 @@ struct IntroView: View {
                     IntroRow(title: "Say what you'd like to be different",
                              detail: "A few words is plenty.") { Text("1") }
                     IntroRow(title: "Find what you live by",
-                             detail: "A principle or two in your own words, and a season to live them in.") { Text("2") }
+                             detail: "A principle or two in your own words, and a season to live them in, with how you want to feel.") { Text("2") }
                     IntroRow(title: "Go at your own pace",
                              detail: "Daily, weekly, monthly or in your own time.") { Text("3") }
                 }
@@ -253,7 +253,8 @@ struct WelcomeQuestions: View {
         case moment, heart, words
         /// The principles written so far.
         case principles
-        case season, rhythm, notifications
+        case season(SeasonStep)
+        case rhythm, notifications
 
         /// Which dot it belongs to, after the opening.
         var part: Int {
@@ -293,7 +294,10 @@ struct WelcomeQuestions: View {
     @State private var rhythm: Rhythm = .daily
     /// nil until they choose, so it follows the rhythm they pick.
     @State private var pickedFrequency: Frequency?
+    @Query private var notes: [Note]
     @State private var draft = SeasonDraft()
+    /// They went past the season without beginning one.
+    @State private var skippedSeason = false
     @State private var month = MonthDraft()
     @State private var showsCare = false
 
@@ -391,15 +395,23 @@ struct WelcomeQuestions: View {
             }
         case .principles:
             principlesPage
-        case .season:
-            page("Your season", "What time of your life is this?") {
-                SeasonFields(draft: $draft, asksWhatRests: false)
+        case .season(let part):
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Your season").eyebrow()
+                SeasonStepPage(step: part, draft: $draft, growing: growing?.habit, isItsHabit: isItsHabit, dictation: dictation)
             }
         case .rhythm:
             rhythmPage
         case .notifications:
             notificationsPage
         }
+    }
+
+    /// Someone trying it as a new person has nothing growing.
+    private var growing: Note? { mode == .tryAsNew ? nil : Habit.growing(in: notes) }
+    private var isItsHabit: Bool {
+        guard mode == .setup, let openSeason else { return false }
+        return SeasonHelp.habit(of: openSeason, in: notes) != nil
     }
 
     private func page<Fields: View>(_ eyebrow: String, _ title: String, detail: String? = nil,
@@ -537,6 +549,14 @@ struct WelcomeQuestions: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             }
+            if step == .season(.name), draft.isEmpty {
+                Button("Not now") {
+                    skippedSeason = true
+                    go(to: .rhythm)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.tealLabel)
+            }
             if step == .month(.wish), month.words.trimmed.isEmpty {
                 Button(MonthWords.unsure, action: next)
                     .buttonStyle(.borderless)
@@ -575,7 +595,7 @@ struct WelcomeQuestions: View {
     }
 
     /// Past the principles, showing them first when there are any.
-    private var afterPrinciples: Step { store.all.isEmpty ? .season : .principles }
+    private var afterPrinciples: Step { store.all.isEmpty ? .season(.name) : .principles }
 
     private func next() {
         switch step {
@@ -602,8 +622,10 @@ struct WelcomeQuestions: View {
             guide.save(to: store)
             guide = PrincipleGuide()
             go(to: .principles)
-        case .principles: go(to: .season)
-        case .season: go(to: .rhythm)
+        case .principles: go(to: .season(.name))
+        case .season(let part):
+            skippedSeason = false
+            go(to: part.next(hasPrinciples: !store.all.isEmpty).map(Step.season) ?? .rhythm)
         case .rhythm: go(to: .notifications)
         case .notifications: finish()
         }
@@ -621,8 +643,9 @@ struct WelcomeQuestions: View {
         case .heart: go(to: .moment)
         case .words: go(to: .heart)
         case .principles: go(to: .values)
-        case .season: go(to: store.all.isEmpty ? .pick : .principles)
-        case .rhythm: go(to: .season)
+        case .season(let part):
+            go(to: part.before(hasPrinciples: !store.all.isEmpty).map(Step.season) ?? (store.all.isEmpty ? .pick : .principles))
+        case .rhythm: go(to: .season(skippedSeason ? .name : .today))
         case .notifications: go(to: .rhythm)
         }
     }
@@ -656,10 +679,14 @@ struct WelcomeQuestions: View {
         savedValues = values.trimmed
         savedRhythm = rhythm
         if mode == .setup, let openSeason {
-            if !draft.isEmpty { draft.apply(to: openSeason) }
+            if !draft.isEmpty {
+                draft.apply(to: openSeason)
+                draft.habit.keep(for: openSeason, in: context)
+                openSeason.feel(draft.feltToday)
+            }
         } else if !draft.isEmpty {
             for season in seasons where season.endedAt == nil { SeasonPage.close(season, context) }
-            context.insert(draft.makeSeason())
+            SeasonPage.begin(draft, context)
         }
         SeasonPage.connect(context)
         savedFrequency = frequency

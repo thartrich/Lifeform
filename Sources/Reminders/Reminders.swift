@@ -455,6 +455,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 content.body = season.motive.trimmed.isEmpty
                     ? question
                     : "What made you want this: “\(season.motive.trimmed)” \(question)"
+            } else if let season, !season.mindset.trimmed.isEmpty, !Care.isNeeded(for: season.mindset) {
+                content.title = season.mindset.trimmed
+                content.body = season.lookingOutFor.trimmed.isEmpty ? "How does this season feel lately?" : "“\(season.lookingOutFor.trimmed)” How has it felt lately?"
             } else if showsWords, !ProfileStore.shared.fullLife.isEmpty {
                 content.title = "A full life, in your words"
                 content.body = "“\(ProfileStore.shared.fullLife)” \(question)"

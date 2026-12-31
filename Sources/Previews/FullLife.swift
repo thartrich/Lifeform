@@ -257,6 +257,19 @@ struct FullDays {
         season.areas = ["Making"]
         season.key = Self.seasonKey
         season.lookingOutFor = "I trust my hands."
+        season.mindset = "Slow is how it gets fixed."
+        season.lastFelt = "Last winter, when I fixed my grandmother's chair."
+        season.felt = [
+            Felt(date: day("11-07", 13), words: "clumsy, and happy about it"),
+            Felt(date: day("11-14", 12, 30), words: "slow"),
+            Felt(date: day("11-22", 19), words: "tired of trying to keep up"),
+            Felt(date: day("11-29", 9, 5), words: "The stool, once I stopped rushing it.", kind: .little),
+            Felt(date: day("12-05", 12), words: "steady"),
+            Felt(date: day("12-12", 13), words: "proud"),
+            Felt(date: day("12-13", 18), words: "Saturday, when the lamp came on.", kind: .little),
+            Felt(date: day("12-19", 12), words: "steady"),
+        ]
+        season.lookedBackAt = day("12-20", 18)
         season.resting = ["Impact"]
         season.changes = [FormChange(date: day("11-29", 9), from: "Repair one thing every week.", to: "Saturday mornings at the repair shop.",
                                      reason: "I stopped. Every week started to feel like homework. Saturdays never did.")]

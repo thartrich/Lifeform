@@ -150,7 +150,7 @@ struct MonthEndView: View {
             Quoted(words: step.text, note: "What you tried")
             if let how = page?.said.last(where: { $0.ask == .how && $0.date >= step.date }) { Quoted(words: how.text, note: how.question) }
         }
-        if let season, !season.commitment.trimmed.isEmpty { Quoted(words: season.commitment, note: season.title) }
+        if let season, let words = [season.lookingOutFor, season.commitment, season.mindset].first(where: { !$0.isEmpty }) { Quoted(words: words, note: season.title) }
 
         Text(MonthWords.isDifferent).font(.lfTitle).lineSpacing(4).padding(.top, 16)
         AnswerField(text: $words, dictation: dictation)

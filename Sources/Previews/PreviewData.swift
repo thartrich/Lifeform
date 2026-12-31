@@ -54,6 +54,14 @@ enum PreviewData {
                             smallest: "One paragraph", servesPrincipleID: "all-in")
         season.areas = ["Work", "Impact"]
         season.lookingOutFor = "I like what I make again."
+        season.mindset = "I don't have to finish it to begin it."
+        season.lastFelt = "Sunday with the sketchbook, no one asking for it."
+        season.alsoServesPrincipleID = "enough"
+        season.startedAt = calendar.date(byAdding: .day, value: -24, to: Date())!
+        for (daysAgo, words) in [(20, "rushed"), (15, "lighter"), (12, "rushed"), (6, "steady"), (4, "lighter"), (1, "clear")] {
+            season.feel(words, now: calendar.date(byAdding: .day, value: -daysAgo, to: Date())!)
+        }
+        season.feel("Thursday, before anyone else was up.", .little, now: calendar.date(byAdding: .day, value: -7, to: Date())!)
         season.resting = ["Recreation"]
         season.changes = [FormChange(date: calendar.date(byAdding: .day, value: -6, to: Date())!,
                                      from: "Write before email, two mornings a week.",
@@ -67,6 +75,7 @@ enum PreviewData {
         page.lookingOutFor = "Hike all day with Sam"
         page.beginHabit(moment: "I pour my coffee", action: "shoes on and out the door", now: calendar.date(byAdding: .day, value: -20, to: Date())!)
         page.moveHabit(to: .sometimes)
+        page.setHelps(true, season)
         container.mainContext.insert(page)
         let moment = Note("Ran the whole loop without stopping.")
         moment.keptAt = Date()
@@ -93,6 +102,7 @@ enum PreviewData {
 #Preview("Practice") { PracticeView().modelContainer(PreviewData.container) }
 #Preview("Evening close") { CloseView(entry: PreviewData.sampleEntry).modelContainer(PreviewData.container) }
 #Preview("Season") { NavigationStack { SeasonView() }.modelContainer(PreviewData.container) }
+#Preview("New season") { SeasonSetupView().modelContainer(PreviewData.container) }
 #Preview("Welcome") { WelcomeView(mode: .tryAsNew).modelContainer(PreviewData.container) }
 #Preview("Tour") { TourView() }
 #Preview("Profile") { ProfileSheetView().modelContainer(PreviewData.container) }

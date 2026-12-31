@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// The season someone is in and its one commitment. It opens from the top of
+/// The season someone is in: how they want to feel, what they carry and how
+/// it's been feeling. It opens from the top of
 /// My designed life, and from its line on Today.
 struct SeasonView: View {
     @Environment(\.modelContext) private var context
@@ -15,6 +16,10 @@ struct SeasonView: View {
     /// Chosen in the sheet, to open once that has closed.
     @State private var chosen: Activity?
     @State private var opened: ActivityStart?
+    @State private var showsMore = false
+    @State private var isFeeling = false
+    @State private var showsCare = false
+    @State private var lookingBack: Season?
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     private var past: [Season] { seasons.filter { $0.endedAt != nil } }
@@ -44,14 +49,17 @@ struct SeasonView: View {
             case .new: SeasonEditor(season: nil)
             case .edit: SeasonEditor(season: season)
             case .form: if let season { FormChangeView(season: season) }
+            case .mindset: if let season { MindsetView(season: season) }
+            case .habit: if let season { SeasonHabitView(season: season) }
             }
         }
+        .sheet(item: $lookingBack) { SeasonWeekView(season: $0) }
     }
 
     private var noSeason: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Name this season.").font(.lfDisplay)
-            Text("A season is a time in your life, not a date on the calendar. It can hold how you want to feel by the end, and one commitment.")
+            Text("A season is a time in your life, not a date on the calendar. It holds how you want to feel, a line to carry and one tiny thing to do.")
                 .font(.lfCallout)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)
@@ -61,44 +69,165 @@ struct SeasonView: View {
     }
 
     private func current(_ season: Season) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 32) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(season.title).font(.lfDisplay)
                 Text(season.span).font(.lfCallout).foregroundStyle(.secondary)
             }
 
             SeasonAhead(season: season, notes: notes)
+            carrying(season)
+            LivesOut(season: season)
+            feeling(season)
+            moments(season)
+            if !season.commitment.isEmpty { commitment(season) }
 
+            DisclosureGroup(isExpanded: $showsMore) {
+                more(season).padding(.top, 20)
+            } label: {
+                Text("More about this season").font(.lfBodyMedium)
+            }
+            .tint(Theme.tealLabel)
+
+            VStack(alignment: .leading, spacing: 18) {
+                Button("Edit the season") { editing = .edit }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                Button("Close this season…") { closing = season }
+                    .buttonStyle(.plain)
+                    .font(.lfCallout)
+                    .foregroundStyle(Theme.tealLabel)
+            }
+        }
+    }
+
+    /// What they carry through it: the mindset and the tiny habit.
+    private func carrying(_ season: Season) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("What you carry").eyebrow()
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Mindset").font(.lfCaption).foregroundStyle(.secondary)
+                    if season.mindset.isEmpty {
+                        Text("What would help you to hear on a hard day?").font(.lfBody).lineSpacing(3).foregroundStyle(.secondary)
+                    } else {
+                        Text(season.mindset).font(.lfTitle3).lineSpacing(3).textSelection(.enabled)
+                    }
+                    Button(season.mindset.isEmpty ? "Say it in your words" : "Say it differently") { editing = .mindset }
+                        .buttonStyle(OutlineButtonStyle(isSmall: true))
+                }
+                Rectangle().fill(Theme.line).frame(height: 1)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Micro habit").font(.lfCaption).foregroundStyle(.secondary)
+                    if let page = SeasonHelp.habit(of: season, in: notes), let habit = page.habit {
+                        NavigationLink(value: LifeStop.log(.note(page))) {
+                            HStack(spacing: 12) {
+                                Text(habit.words).font(.lfBodyMedium).lineSpacing(3).multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
+                            }
+                            .foregroundStyle(Theme.ink)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens its page")
+                    } else {
+                        Text("One tiny thing, after a moment your day already has.").font(.lfBody).lineSpacing(3).foregroundStyle(.secondary)
+                        Button("Choose one") { editing = .habit }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                    }
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(SoftFill())
+        }
+    }
+
+    private func feeling(_ season: Season) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("How it's been feeling").eyebrow()
+            if showsCare { CareCard { showsCare = false } }
+            if isFeeling {
+                FeelingPrompt(season: season, question: "How do you feel right now?") { care in
+                    withAnimation { isFeeling = false }
+                    showsCare = care
+                }
+                .padding(18)
+                .modifier(SoftFill())
+            } else {
+                if season.felt.isEmpty {
+                    Text("Your words will gather here, whether or not you did anything that day.")
+                        .font(.lfCallout)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(3)
+                } else {
+                    FeltList(season: season)
+                }
+                WrapLayout(spacing: 10) {
+                    Button("Say how I feel") { withAnimation { isFeeling = true } }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                    Button("Look back on the week") { lookingBack = season }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                }
+            }
+        }
+    }
+
+    /// Small things along the way: ones they're looking out for, and ones they marked.
+    @ViewBuilder
+    private func moments(_ season: Season) -> some View {
+        let ahead = notes.filter { $0.isUnderway && !$0.lookingOutFor.isEmpty && ($0.helps(season) || $0.key == season.pageKey) }
+        let marked = SeasonStory.milestones(of: season, in: notes).filter { !$0.isMilestone(of: season) }
+        if !ahead.isEmpty || !marked.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Commitment").eyebrow()
-                Text(season.commitment.isEmpty ? "Not named yet" : season.commitment)
-                    .font(.lfTitle3)
-                    .lineSpacing(3)
-                    .foregroundStyle(season.commitment.isEmpty ? .secondary : .primary)
-                    .textSelection(.enabled)
-                let serves = PrincipleStore.shared.principle(id: season.servesPrincipleID)
-                if serves != nil || !season.smallest.isEmpty || !season.motive.isEmpty {
-                    Rectangle().fill(Theme.line).frame(height: 1)
+                Text("Moments").eyebrow()
+                ForEach(ahead) { page in
+                    NavigationLink(value: LifeStop.log(.note(page))) {
+                        HStack(alignment: .top, spacing: 12) {
+                            MilestoneMark(areas: page.areas, isAhead: true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Looking out for").font(.lfCaption).foregroundStyle(.secondary)
+                                Text(page.lookingOutFor).font(.lfBodyMedium).lineSpacing(3)
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Theme.ink)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                if !season.motive.isEmpty { fact("Why I want it", season.motive) }
-                if let serves { fact("Serves", serves.title) }
-                if !season.smallest.isEmpty { fact("Still counts", season.smallest) }
-                if let page = SeasonPage.page(of: season, in: notes) { pageLink(page) }
+                if !marked.isEmpty { MilestoneList(notes: marked) }
             }
-            .card()
+        }
+    }
 
+    private func commitment(_ season: Season) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Commitment").eyebrow()
+            Text(season.commitment).font(.lfTitle3).lineSpacing(3).textSelection(.enabled)
+            if !season.smallest.isEmpty || !season.motive.isEmpty {
+                Rectangle().fill(Theme.line).frame(height: 1)
+            }
+            if !season.motive.isEmpty { fact("Why I want it", season.motive) }
+            if !season.smallest.isEmpty { fact("Still counts", season.smallest) }
+            if let page = SeasonPage.page(of: season, in: notes) { pageLink(page) }
+            Button("Change its form") { editing = .form }.buttonStyle(OutlineButtonStyle(isSmall: true)).padding(.top, 4)
+        }
+        .card()
+    }
+
+    private func more(_ season: Season) -> some View {
+        VStack(alignment: .leading, spacing: 28) {
             seasonAreas(season)
-
-            HStack(spacing: 10) {
-                if !season.commitment.isEmpty {
-                    Button("Change its form") { editing = .form }.buttonStyle(.outline)
+            if !season.lastFelt.isEmpty { Quoted(words: season.lastFelt, note: "When you last felt a bit like that") }
+            if !season.reworded.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("How you've said it before").eyebrow()
+                    ForEach(season.reworded.reversed(), id: \.self) { said in
+                        Quoted(words: said.words, note: (said.kind == .declaration ? "Declaration" : "Mindset") + ", until " + said.date.formatted(.dateTime.month(.wide).day()))
+                    }
                 }
-                Button("Edit") { editing = .edit }.buttonStyle(.outline)
             }
-
             if !season.changes.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("How it has changed").eyebrow()
+                    Text("How the commitment has changed").eyebrow()
                     ForEach(season.changes.reversed(), id: \.self) { change in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(change.date.formatted(.dateTime.month(.wide).day()))
@@ -112,12 +241,11 @@ struct SeasonView: View {
                     }
                 }
             }
-
-            Button("Close this season…") { closing = season }
-                .buttonStyle(.plain)
-                .font(.lfCallout)
-                .foregroundStyle(Theme.tealLabel)
+            if season.commitment.isEmpty {
+                Button("Add a commitment") { editing = .edit }.buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The commitment's own page, with its next small step.
@@ -205,7 +333,8 @@ struct SeasonView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(season.title).font(.lfTitle3)
-                            if !season.commitment.isEmpty { Text(season.commitment).font(.lfBody) }
+                            let words = season.lookingOutFor.isEmpty ? season.commitment : season.lookingOutFor
+                            if !words.isEmpty { Text(words).font(.lfBody) }
                             HStack(spacing: 10) {
                                 Text(season.span).font(.lfCaption).foregroundStyle(.secondary)
                                 AreaDots(areas: season.areas)
@@ -225,7 +354,7 @@ struct SeasonView: View {
 }
 
 private enum SeasonSheet: String, Identifiable {
-    case new, edit, form
+    case new, edit, form, mindset, habit
     var id: String { rawValue }
 }
 
@@ -234,10 +363,16 @@ struct SeasonDraft {
     var name = ""
     var roughEnd = ""
     var lookingOutFor = ""
+    var mindset = ""
+    var lastFelt = ""
+    var principleIDs: [String] = []
+    /// Kept only when a season begins, or on its own screen later.
+    var habit = HabitDraft()
+    var feltToday = ""
+    // The commitment and what goes with it are there for anyone who wants one.
     var commitment = ""
     var motive = ""
     var smallest = ""
-    var servesPrincipleID = ""
     /// An area is one or the other, so choosing it here takes it from there.
     var areas: [String] = [] {
         didSet { if resting.contains(where: areas.contains) { resting.removeAll(where: areas.contains) } }
@@ -252,24 +387,34 @@ struct SeasonDraft {
         name = season.name
         roughEnd = season.roughEnd
         lookingOutFor = season.lookingOutFor
+        mindset = season.mindset
+        lastFelt = season.lastFelt
+        principleIDs = season.principleIDs
         commitment = season.commitment
         motive = season.motive
         smallest = season.smallest
-        servesPrincipleID = season.servesPrincipleID
         areas = season.areas
         resting = season.resting
     }
 
-    var isEmpty: Bool { name.trimmed.isEmpty && commitment.trimmed.isEmpty && lookingOutFor.trimmed.isEmpty }
+    var isEmpty: Bool {
+        [name, commitment, lookingOutFor, mindset, feltToday].allSatisfy(\.trimmed.isEmpty) && !habit.isWhole && habit.plan != .carry
+    }
+
+    var needsCare: Bool {
+        [name, lookingOutFor, mindset, lastFelt, feltToday, commitment, motive, habit.words].contains { Care.isNeeded(for: $0) }
+    }
 
     func apply(to season: Season) {
         season.name = name.trimmed
         season.roughEnd = roughEnd.trimmed
-        season.lookingOutFor = lookingOutFor.trimmed
+        season.say(.declaration, lookingOutFor)
+        season.say(.mindset, mindset)
+        season.lastFelt = lastFelt.trimmed
+        season.principleIDs = principleIDs
         season.commitment = commitment.trimmed
         season.motive = motive.trimmed
         season.smallest = smallest.trimmed
-        season.servesPrincipleID = servesPrincipleID
         season.areas = areas
         season.resting = resting
     }
@@ -281,46 +426,70 @@ struct SeasonDraft {
     }
 }
 
-/// The questions behind a season. Used at the start and whenever it's edited.
+/// Everything about a season at once, for changing it later.
 struct SeasonFields: View {
     @Binding var draft: SeasonDraft
-    /// Left out of the first setup, where there's enough to answer already.
     var asksWhatRests = true
-    /// A milestone the last season closed without.
-    var carried = ""
+    /// The commitment is the point, so it comes first and shows what goes with it.
+    var isPromise = false
+
+    @State private var showsMore = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            if isPromise { promise }
             LineField(label: "What would you call this season?", prompt: "A few words", text: $draft.name)
             LineField(label: "Roughly when might it end?", prompt: "A few months, a year, or whenever it's done", text: $draft.roughEnd)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Which parts of your life is it for?").font(.lfBodyMedium)
                 AreaPicker(selection: $draft.areas)
             }
-            SeasonMilestoneField(words: $draft.lookingOutFor, carried: carried)
-            LineField(label: "What one thing will you commit to?", prompt: "In your own words", text: $draft.commitment)
-            LineField(label: "What makes you want this?", prompt: "For the doing of it, for what it brings, or both", text: $draft.motive)
-            LineField(label: "What's the smallest version that still counts?", prompt: "For the hard days", text: $draft.smallest)
-            ServesPicker(principleID: $draft.servesPrincipleID)
-            if asksWhatRests {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Is there a part that can rest for now?").font(.lfBodyMedium)
-                    AreaPicker(selection: $draft.resting)
-                    Text("Only until you say. Its page and everything in it stay.")
-                        .font(.lfCallout)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("What does it live out?").font(.lfBodyMedium)
+                LivesOutPicker(ids: $draft.principleIDs)
             }
+            LineField(label: "How do you want to feel?", prompt: "Your declaration, in your own words", text: $draft.lookingOutFor)
+            LineField(label: "What would help you to hear on a hard day?", prompt: "Your mindset, one line to carry", text: $draft.mindset)
+            LineField(label: "When did you last feel a bit like that?", prompt: "Where you were, or what you were doing", text: $draft.lastFelt)
+            if !isPromise {
+                DisclosureGroup(isExpanded: $showsMore) {
+                    VStack(alignment: .leading, spacing: 22) {
+                        promise
+                        if asksWhatRests { rests }
+                    }
+                    .padding(.top, 16)
+                } label: {
+                    Text(asksWhatRests ? "A commitment, and what can rest" : "A commitment, if you want one").font(.lfBodyMedium)
+                }
+                .tint(Theme.tealLabel)
+            }
+        }
+        .onAppear { if !draft.commitment.isEmpty || !draft.resting.isEmpty { showsMore = true } }
+    }
+
+    @ViewBuilder
+    private var promise: some View {
+        LineField(label: "What one thing will you commit to?", prompt: "In your own words", text: $draft.commitment)
+        LineField(label: "What makes you want this?", prompt: "For the doing of it, for what it brings, or both", text: $draft.motive)
+        LineField(label: "What's the smallest version that still counts?", prompt: "For the hard days", text: $draft.smallest)
+    }
+
+    private var rests: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Is there a part that can rest for now?").font(.lfBodyMedium)
+            AreaPicker(selection: $draft.resting)
+            Text("Only until you say. Its page and everything in it stay.")
+                .font(.lfCallout)
+                .foregroundStyle(.secondary)
         }
     }
 }
 
+/// A new season takes a few short steps. One they have opens all at once.
 struct SeasonEditor: View {
-    /// nil when beginning a new one.
     let season: Season?
 
     @Environment(\.modelContext) private var context
-    @Query private var seasons: [Season]
     @State private var draft: SeasonDraft
 
     init(season: Season?) {
@@ -329,11 +498,112 @@ struct SeasonEditor: View {
     }
 
     var body: some View {
-        EditorSheet(title: season == nil ? "New season" : "Season", canSave: !draft.isEmpty) {
-            if let season { draft.apply(to: season) } else { context.insert(draft.makeSeason()) }
-            SeasonPage.connect(context)
+        if let season {
+            EditorSheet(title: "Season", canSave: !draft.isEmpty) {
+                draft.apply(to: season)
+                SeasonPage.connect(context)
+            } content: {
+                SeasonFields(draft: $draft)
+            }
+        } else {
+            SeasonSetupView()
+        }
+    }
+}
+
+/// The one line to carry. What it said before stays with the season.
+struct MindsetView: View {
+    let season: Season
+
+    @Environment(\.modelContext) private var context
+    @State private var words: String
+
+    init(season: Season) {
+        self.season = season
+        _words = State(initialValue: season.mindset)
+    }
+
+    var body: some View {
+        EditorSheet(title: "Mindset", canSave: words.trimmed != season.mindset) {
+            season.say(.mindset, words)
+            try? context.save()
         } content: {
-            SeasonFields(draft: $draft, carried: season == nil ? SeasonHelp.carried(from: seasons) : "")
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(season.principleIDs.compactMap { PrincipleStore.shared.principle(id: $0) }) { principle in
+                    Quoted(words: principle.line.isEmpty ? principle.title : principle.line, note: principle.title)
+                }
+                LineField(label: "What would help you to hear on a hard day?", prompt: "One line, in your own words", text: $words)
+                Text("It should still be true on a day you do nothing.").font(.lfCallout).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// The principles a season lives out. With none to choose from, nothing shows.
+struct LivesOut: View {
+    let season: Season
+
+    @State private var store = PrincipleStore.shared
+    @State private var shown: PrincipleSheet?
+    @State private var choosing = false
+
+    private var chosen: [Principle] { season.principleIDs.compactMap { store.principle(id: $0) } }
+
+    var body: some View {
+        if !store.all.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("What it lives out").eyebrow()
+                if !chosen.isEmpty {
+                    CardGroup {
+                        ForEach(chosen) { principle in
+                            Button { shown = .detail(principle) } label: {
+                                HStack(spacing: 14) {
+                                    PrincipleIcon(symbol: store.icons[principle.id] ?? SymbolMatcher.fallback)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(principle.title).font(.lfBodyMedium)
+                                        if !principle.line.isEmpty { Text(principle.line).font(.lfCallout).foregroundStyle(.secondary).lineSpacing(3) }
+                                    }
+                                    .multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
+                                }
+                                .foregroundStyle(Theme.ink)
+                                .padding(.vertical, 12)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                Button(chosen.isEmpty ? "Choose a principle or two" : "Change") { choosing = true }
+                    .buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
+            .sheet(item: $shown) { PrincipleSheetView(sheet: $0) }
+            .sheet(isPresented: $choosing) { LivesOutView(season: season) }
+        }
+    }
+}
+
+private struct LivesOutView: View {
+    let season: Season
+
+    @Environment(\.modelContext) private var context
+    @State private var ids: [String]
+
+    init(season: Season) {
+        self.season = season
+        _ids = State(initialValue: season.principleIDs)
+    }
+
+    var body: some View {
+        EditorSheet(title: "What it lives out", canSave: ids != season.principleIDs) {
+            season.principleIDs = ids
+            try? context.save()
+        } content: {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("One or two of your principles. The rest are still yours.").font(.lfCallout).foregroundStyle(.secondary)
+                LivesOutPicker(ids: $ids)
+            }
         }
     }
 }

@@ -69,6 +69,19 @@ enum Feeling {
         !tokens(words).contains { all.subtracting(good).contains($0) }
     }
 
+    /// Names something good, with nothing hard beside it. When it can't tell,
+    /// it says no.
+    static func namesGood(_ words: String) -> Bool {
+        let said = tokens(words)
+        guard !said.contains(where: all.subtracting(good).union(hard).contains) else { return false }
+        return said.indices.contains { index in
+            good.union(lighter).contains(said[index]) && !said[max(0, index - 3)..<index].contains(where: negations.contains)
+        }
+    }
+    private static let lighter: Set<String> = ["better", "good", "great", "light", "lighter", "strong", "stronger", "clear", "clearer", "rested",
+                                               "alive", "steady", "peaceful", "content", "relaxed", "awake", "easy", "easier", "free", "confident", "energetic"]
+    private static let hard: Set<String> = ["bad", "awful", "terrible", "worse", "hard", "guilty", "ashamed", "hopeless", "sore", "sick", "pain", "slow"]
+
     /// Nothing here but a feeling, so no part of life can be read from it.
     static func pointsNowhere(_ words: String) -> Bool {
         tokens(words).allSatisfy { all.contains($0) || filler.contains($0) }

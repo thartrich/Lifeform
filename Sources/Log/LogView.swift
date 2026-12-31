@@ -7,12 +7,13 @@ struct LogView: View {
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
     @Bindable private var state = AppState.shared
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
+    @Query private var seasons: [Season]
     @State private var letGo: LogItem?
     #if os(iOS)
     @State private var width: CGFloat = 0
     #endif
 
-    private var items: [LogItem] { LogItem.all(entries, notes) }
+    private var items: [LogItem] { LogItem.all(entries, notes, seasons) }
     private var hasMilestones: Bool { state.logMilestones || notes.contains(where: \.isMilestone) }
     private var shown: [LogItem] {
         let items = state.logMilestones ? items.filter(\.isMilestone) : items
@@ -27,7 +28,7 @@ struct LogView: View {
         if shown.isEmpty, state.logMilestones || state.logArea != nil {
             Group {
                 if state.logMilestones {
-                    Text("No milestones here yet.")
+                    Text("No moments here yet.")
                 } else if let area = state.logArea {
                     Text("No days have touched \(AreaStore.shared.name(of: area)) yet.")
                 }
@@ -142,13 +143,13 @@ struct LogView: View {
     }
     #endif
 
-    /// Milestones have a tab of their own, beside the parts of life.
+    /// Moments have a tab of their own, beside the parts of life.
     private var tabs: some View {
         VStack(alignment: .leading, spacing: 12) {
             if hasMilestones {
                 Picker("Show", selection: $state.logMilestones) {
                     Text("Everything").tag(false)
-                    Text("Milestones").tag(true)
+                    Text("Moments").tag(true)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -168,6 +169,9 @@ struct LogView: View {
         switch item {
         case .entry(let entry): context.delete(entry)
         case .note(let note): context.delete(note)
+        case .felt(let week):
+            let gone = Set(week.felt.map(\.id))
+            week.season.felt.removeAll { gone.contains($0.id) }
         }
         try? context.save()
     }
@@ -180,6 +184,7 @@ struct LogRow: View {
         switch item {
         case .entry(let entry): EntryRow(entry: entry)
         case .note(let note): NoteRow(note: note)
+        case .felt(let week): FeltWeekRow(week: week)
         }
     }
 }
@@ -194,7 +199,25 @@ struct LogItemView: View {
             if Together.shared.page(note.jointKey) != nil { JointPageView(pageKey: note.jointKey) }
             else if note.isMilestone { MilestoneView(note: note) }
             else if note.isPage { ThoughtView(note: note) } else { NoteView(note: note) }
+        case .felt(let week): FeltWeekView(week: week)
         }
+    }
+}
+
+/// A week of how a season felt, in their words.
+struct FeltWeekRow: View {
+    let week: FeltWeek
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Week of " + week.start.formatted(.dateTime.month(.abbreviated).day()) + ", how it felt").eyebrow()
+                Spacer(minLength: 12)
+                AreaDots(areas: week.season.areas)
+            }
+            Text(week.words).font(.lfBodyMedium).lineLimit(2).multilineTextAlignment(.leading)
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -202,7 +225,7 @@ struct NoteRow: View {
     let note: Note
 
     private var kind: String {
-        if note.isMilestone { return ", milestone" }
+        if note.isMilestone { return ", a moment" }
         if !note.jointKey.isEmpty { return ", together" }
         if note.isUnderway { return ", under way" }
         if note.isPage { return note.isResting ? ", resting" : ", finished" }
@@ -256,7 +279,7 @@ struct NoteView: View {
                     .buttonStyle(.outline)
                     Text("It gets its own page, and a question to begin.").font(.lfCallout).foregroundStyle(.secondary)
                     if note.jointKey.isEmpty {
-                        Button("Mark it as a milestone") { marking = true }.buttonStyle(.outline).padding(.top, 6)
+                        Button("Mark it as a moment") { marking = true }.buttonStyle(.outline).padding(.top, 6)
                     }
                 }
             }

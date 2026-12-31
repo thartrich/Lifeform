@@ -266,14 +266,22 @@ enum Ines {
         var screen: [TourBlock] = [
             .title("Learning with my hands"),
             .quiet("November to February, maybe"),
-            .card([.label("Milestone ahead"), .text("I trust my hands.")]),
+            .label("Declaration"),
+            .title("I trust my hands."),
+            .card([.label("What you carry"), .text(mindset)]),
+            .card([
+                .label("What it lives out"),
+                .text("Craft"),
+            ]),
             .card([
                 .label("Commitment"),
                 .text(form),
-                .facts([TourLine(note: "Why I want it", words: motive), TourLine(note: "Serves", words: "Craft"), TourLine(note: "Still counts", words: smallest)]),
+                .facts([TourLine(note: "Why I want it", words: motive), TourLine(note: "Still counts", words: smallest)]),
             ]),
         ]
         if changed {
+            screen.append(.label("How it's been feeling"))
+            screen.append(.lines([TourLine(note: "November 7", words: "clumsy, and happy about it"), TourLine(note: "November 22", words: "tired of trying to keep up")]))
             screen.append(.label("How it has changed"))
             screen.append(.lines([TourLine(note: "November 29", words: "From “\(commitment)” to “\(newCommitment)”")]))
             screen.append(.quiet(quit))
@@ -285,25 +293,24 @@ enum Ines {
         return screen
     }
 
+    private static let mindset = "Slow is how it gets fixed."
+
     static let season = TourMoment(
         id: "season", date: "Sunday, November 1", title: "She names the season",
         story: "Ruth at the repair shop said yes to one Saturday. Ines decides this is a time in her life, and names it.",
         steps: [
-            TourStep(caption: "One season, one milestone, one commitment.", detail: "She writes why she wants it, and what still counts on a hard day.", place: "Season", screen: [
+            TourStep(caption: "One season, one declaration, one line to carry.", detail: "The declaration is how she wants to feel. The line should still be true on a day she does nothing.", place: "Season", screen: [
                 .title("New season"),
                 .text("What would you call this season?"),
                 .answer("Learning with my hands"),
-                .text("How do you want to feel by the end?"),
+                .text("How do you want to feel?"),
                 .answer("I trust my hands."),
-                .text("What one thing will you commit to?"),
-                .answer(commitment),
-                .text("What makes you want this?"),
-                .answer(motive),
-                .text("What's the smallest version that still counts?"),
-                .answer(smallest),
-                .buttons("Save"),
+                .quoted(craft, note: "Craft"),
+                .text("How would you say that to yourself on a hard day?"),
+                .answer(mindset),
+                .buttons("Next", ["Back"]),
             ]),
-            TourStep(caption: "It says what the season is for, and what can rest.", detail: "She lets Impact rest without closing it.", place: "Season",
+            TourStep(caption: "It says what the season is for, and what can rest.", detail: "She adds a commitment, too, and lets Impact rest without closing it.", place: "Season",
                      screen: seasonScreen(commitment, changed: false)),
         ])
 
@@ -328,7 +335,7 @@ enum Ines {
                 .title("What one intention will you carry into today?"),
                 .answer(intention),
                 .label("This season"),
-                .text(commitment),
+                .text(mindset),
                 .buttons("Next"),
             ]),
             TourStep(caption: "Then she closes it and goes to work.", device: .mac, place: "Today's practice", screen: [
@@ -497,11 +504,11 @@ enum Ines {
         steps: [
             TourStep(caption: "She says what happened on Today.", detail: "Her words match the moment she named, so Lifeform fills that in. She can change it.", place: "Today", screen: [
                 .words(lamp),
-                .quiet("Looks like a milestone. Is that right?"),
+                .quiet("Looks like a moment worth marking. Is that right?"),
                 .choices([
                     TourOption(title: "Something to keep going with", detail: "Its own page, and a question to begin"),
                     TourOption(title: "A note in Look back", detail: "Kept as it is, with no questions"),
-                    TourOption(title: "A milestone", detail: "A moment worth marking, beside where it began"),
+                    TourOption(title: "A moment", detail: "One worth marking, beside where it began"),
                 ], on: 2),
                 .quoted(first, note: "What you said on September 28"),
                 .card([.quiet("It's the one I was looking out for"), .ahead(ahead)]),
@@ -509,7 +516,7 @@ enum Ines {
                 .answer(ruth),
                 .buttons("Mark it", ["Edit", "Don't keep"]),
             ]),
-            TourStep(caption: "The milestone sits beside where it began.", detail: "In September this was one restless line.", place: "Look back", screen: [
+            TourStep(caption: "The moment sits beside where it began.", detail: "In September this was one restless line.", place: "Look back", screen: [
                 .milestone("Saturday, December 12", .making, lamp),
                 .label("What made it possible"),
                 .text(ruth),
@@ -556,12 +563,12 @@ enum Ines {
                 .quiet("You said so on November 30, too. Lifeform can stop asking."),
                 .buttons("It's mine now", ["Let it grow", "Keep asking"]),
             ]),
-            TourStep(caption: "Making has a page of its own.", detail: "It holds the season, the milestone she marked and the habit that's hers now.", device: .mac, place: "Making", screen: [
+            TourStep(caption: "Making has a page of its own.", detail: "It holds the season, the moment she marked and the habit that's hers now.", device: .mac, place: "Making", screen: [
                 .title("Making"),
                 .card([.text("Saturday mornings at the bench.")]),
                 .label("This season"),
                 .card([.quiet("Learning with my hands"), .text("I trust my hands."), .quiet(newCommitment)]),
-                .label("Milestones"),
+                .label("Moments"),
                 .milestone("December 12", .making, lamp),
                 .label("Yours now"),
                 .lines([TourLine(note: "Since December 27", words: habit)]),

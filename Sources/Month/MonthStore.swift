@@ -219,7 +219,7 @@ enum MonthFacts {
             hasStep: hasStep(page, since: month.startedAt),
             hasTried: hasTried(page, since: month.startedAt),
             // One they began since, or one they had and said is still right.
-            hasSeason: season.map { !$0.commitment.trimmed.isEmpty && ($0.startedAt >= month.startedAt || month.settledSeason || (!month.pageKey.isEmpty && $0.pageKey == month.pageKey)) } ?? false)
+            hasSeason: season.map { !($0.commitment + $0.lookingOutFor + $0.mindset).trimmed.isEmpty && ($0.startedAt >= month.startedAt || month.settledSeason || (!month.pageKey.isEmpty && $0.pageKey == month.pageKey)) } ?? false)
     }
 
     /// The activity for a part of life. Areas people add get one that suits any.

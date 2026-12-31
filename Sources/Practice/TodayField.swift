@@ -10,7 +10,7 @@ enum Place: String, CaseIterable, Identifiable {
         switch self {
         case .page: "Something to keep going with"
         case .note: "A note in Look back"
-        case .milestone: "A milestone"
+        case .milestone: "A moment"
         case .line: "Your line for a part of life"
         case .form: "A change to your commitment"
         case .activity: "The start of an activity"
@@ -21,7 +21,7 @@ enum Place: String, CaseIterable, Identifiable {
         switch self {
         case .page: "Its own page, and a question to begin"
         case .note: "Kept as it is, with no questions"
-        case .milestone: "A moment worth marking, beside where it began"
+        case .milestone: "One worth marking, beside where it began"
         case .line: "On My designed life"
         case .form: "Opens Change its form, with this as the reason"
         case .activity: "With your words on the first card"

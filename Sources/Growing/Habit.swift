@@ -115,7 +115,7 @@ extension Note {
     func beginHabit(moment: String, action: String, now: Date = Date(), calendar: Calendar = .current) {
         guard isUnderway, habit == nil else { return }
         let new = Habit(moment: moment, action: action, since: now, formSince: now,
-                        askAt: calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now)))
+                        askAt: calendar.date(byAdding: .day, value: daysToAsk(7), to: calendar.startOfDay(for: now)))
         habits.append(new)
         tell("A micro habit", new.words, now)
         // The step has become the habit.
@@ -136,7 +136,8 @@ extension Note {
         case .justHappens: 21
         }
         moveHabit(to: ease, now: now)
-        changeHabit { $0.askAt = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: now)) }
+        let wait = daysToAsk(days)
+        changeHabit { $0.askAt = calendar.date(byAdding: .day, value: wait, to: calendar.startOfDay(for: now)) }
         tell(Habit.question, ease.title, now)
         passes = 0
         // One question a visit, so a step that was due waits a week.
@@ -164,11 +165,12 @@ extension Note {
     /// A new form begins again: a week to try it, and the circles apart.
     func reshapeHabit(moment: String, action: String, as change: Habit.Change, now: Date = Date(), calendar: Calendar = .current) {
         guard let old = habit, old.moment != moment || old.action != action else { return }
+        let wait = daysToAsk(7)
         changeHabit { habit in
             habit.moment = moment
             habit.action = action
             habit.formSince = now
-            habit.askAt = calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now))
+            habit.askAt = calendar.date(byAdding: .day, value: wait, to: calendar.startOfDay(for: now))
             habit.ease = nil
             habit.easeOn = nil
             habit.easySince = nil
@@ -197,10 +199,11 @@ extension Note {
     }
 
     func resumeHabit(now: Date = Date(), calendar: Calendar = .current) {
+        let wait = daysToAsk(7)
         changeHabit { habit in
             habit.pausedAt = nil
             habit.formSince = now
-            habit.askAt = calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: now))
+            habit.askAt = calendar.date(byAdding: .day, value: wait, to: calendar.startOfDay(for: now))
         }
     }
 
@@ -210,6 +213,10 @@ extension Note {
         guard let habit, habit.doneOn != nil, !habit.isDone(on: now, calendar: calendar) else { return }
         changeHabit { $0.doneOn = nil }
     }
+
+    /// A season's look back asks about its habit each week, so this question
+    /// comes only every few weeks there.
+    private func daysToAsk(_ usual: Int) -> Int { helpsRaw.isEmpty ? usual : 21 }
 
     private func changeHabit(_ change: (inout Habit) -> Void) {
         var all = habits

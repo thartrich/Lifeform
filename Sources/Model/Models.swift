@@ -51,7 +51,9 @@ enum Carried: String, CaseIterable, Identifiable, Codable {
     var title: String { rawValue.capitalized }
 }
 
-/// A time in someone's life that they name, holding one commitment.
+/// A time in someone's life that they name. It holds how they want to feel, a
+/// line to carry, one tiny habit and how it has felt so far. What they live by
+/// sits above it. See Season/SeasonPath.swift.
 @Model
 final class Season {
     var name: String = ""
@@ -64,16 +66,28 @@ final class Season {
     /// The smallest version that still counts.
     var smallest: String = ""
     var servesPrincipleID: String = ""
+    /// A second principle it lives out, when they chose two.
+    var alsoServesPrincipleID: String = ""
     var changes: [FormChange] = []
     var endedAt: Date?
     /// The page the commitment lives on, and since when.
     var pageKey: String = ""
     var pageFrom: Date?
-    /// How its milestone and what helps remember it. See Season/SeasonHelp.swift.
+    /// How its declaration and what helps remember it. See Season/SeasonHelp.swift.
     var key: String = ""
-    /// The milestone ahead: how they want to feel by the end. Empty once it's
-    /// marked, or when they left it for later.
+    /// The declaration: how they want to feel. Empty once it's marked as true,
+    /// or when they left it for later.
     var lookingOutFor: String = ""
+    /// One line to carry, true even on a day they do nothing.
+    var mindset: String = ""
+    /// When they last felt a bit like the declaration, in their own words.
+    var lastFelt: String = ""
+    /// How it has felt along the way, and earlier wordings, encoded.
+    private var feltData: Data?
+    private var rewordedData: Data?
+    /// The last time they looked back on a week, and the day they said not now.
+    var lookedBackAt: Date?
+    var lookBackPassedOn: Date?
     /// One area on each line. Plain text, so seasons saved before areas
     /// arrived open just as they were.
     private var areasRaw: String = ""
@@ -88,6 +102,16 @@ final class Season {
     var resting: [String] {
         get { restingRaw.split(separator: "\n").map(String.init) }
         set { restingRaw = newValue.joined(separator: "\n") }
+    }
+
+    /// Oldest first.
+    var felt: [Felt] {
+        get { feltData.flatMap { try? JSONDecoder().decode([Felt].self, from: $0) } ?? [] }
+        set { feltData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+    }
+    var reworded: [Reworded] {
+        get { rewordedData.flatMap { try? JSONDecoder().decode([Reworded].self, from: $0) } ?? [] }
+        set { rewordedData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
     }
 
     init(name: String, startedAt: Date = Date(), roughEnd: String = "", commitment: String = "",

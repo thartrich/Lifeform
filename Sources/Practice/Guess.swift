@@ -138,7 +138,7 @@ extension Place {
         switch self {
         case .page: area.map { "something to keep going with, on \($0)" } ?? "something to keep going with"
         case .note: area.map { "a note about \($0)" } ?? "a note"
-        case .milestone: "a milestone"
+        case .milestone: "a moment worth marking"
         case .line: area.map { "a line for \($0)" } ?? "a line for a part of your life"
         case .form: "a change to your commitment"
         case .activity: activity.map { "something for \($0)" } ?? "something to work through"

@@ -19,6 +19,7 @@ struct TodayView: View {
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
     @AppStorage(SettingsKey.rhythm) private var rhythm: Rhythm = .daily
+    @AppStorage(SettingsKey.lookBackWeekday) private var lookBackWeekday = 1
     @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
     @AppStorage(SettingsKey.suggestionsQuietUntil) private var quietUntil = 0.0
     @AppStorage(SettingsKey.todayDraft) private var text = ""
@@ -57,6 +58,9 @@ struct TodayView: View {
         notes.filter { $0.isReady() }.min { ($0.nextDay ?? .distantFuture) < ($1.nextDay ?? .distantFuture) }
     }
     private var growing: Note? { Habit.growing(in: notes) }
+    /// The same one, when it's part of the season.
+    private var itsHabit: Note? { season.flatMap { SeasonHelp.habit(of: $0, in: notes) } }
+    private var showsSeason: Bool { season.map { SeasonToday.has($0, itsHabit) } ?? false }
     /// A joint page whose day has come.
     private var joint: JointPage? { Together.shared.ready() }
     private var places: [Place] {
@@ -73,9 +77,12 @@ struct TodayView: View {
                     if let waiting { card(waiting) } else if let asking { questions(asking) } else { field }
                     // One thing at a time: the rest waits while a thought is open.
                     if waiting == nil, asking == nil {
+                        if let season, showsSeason { SeasonToday(season: season, page: itsHabit) { showsCare = true } }
                         practice.simultaneousGesture(leave)
-                        if let growing { HabitLine(note: growing).simultaneousGesture(leave) }
-                        if let joint, ready == nil || (Together.shared.side(of: joint)?.askAt ?? .distantFuture) < (ready?.nextDay ?? .distantFuture) {
+                        if let growing, itsHabit == nil { HabitLine(note: growing).simultaneousGesture(leave) }
+                        if let season, season.isLookBackDue(on: lookBackWeekday) {
+                            SeasonWeekCard(season: season, page: itsHabit) { if $0 { showsCare = true } }
+                        } else if let joint, ready == nil || (Together.shared.side(of: joint)?.askAt ?? .distantFuture) < (ready?.nextDay ?? .distantFuture) {
                             JointPickUpCard(page: joint)
                         } else if let ready { pickUp(ready) } else if let month = MonthStore.shared.month { monthCard(month) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
                     }
@@ -325,7 +332,7 @@ struct TodayView: View {
             HStack(spacing: 14) {
                 practiceButton
                 Spacer(minLength: 0)
-                seasonLink
+                if !showsSeason { seasonLink }
             }
             if let entry = rhythm.current(in: entries) {
                 if !entry.intention.isEmpty {

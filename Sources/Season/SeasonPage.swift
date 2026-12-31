@@ -39,6 +39,16 @@ enum SeasonPage {
         try? context.save()
     }
 
+    /// Begins a season, with its habit and how they feel today.
+    @MainActor
+    static func begin(_ draft: SeasonDraft, _ context: ModelContext) {
+        let season = draft.makeSeason()
+        context.insert(season)
+        draft.habit.keep(for: season, in: context)
+        season.feel(draft.feltToday)
+        connect(context)
+    }
+
     /// The promise ends with its season. A page that was only the promise ends
     /// with it, and one with more on it stays under way.
     @MainActor
@@ -62,7 +72,6 @@ extension SeasonDraft {
         commitment = page.step.isEmpty ? page.text : page.step
         motive = last(.behind).isEmpty ? last(.want) : last(.behind)
         smallest = ""
-        servesPrincipleID = ""
         areas = page.areas
     }
 }
@@ -90,7 +99,7 @@ struct PromiseView: View {
                 if let season, !season.commitment.isEmpty {
                     Quoted(words: season.commitment, note: "It takes the place of this one, which stays in how your season has changed")
                 }
-                SeasonFields(draft: $draft, asksWhatRests: false)
+                SeasonFields(draft: $draft, asksWhatRests: false, isPromise: true)
             }
         }
     }

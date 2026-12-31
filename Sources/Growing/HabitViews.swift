@@ -74,11 +74,12 @@ struct HabitPicture: View {
 struct HabitFields: View {
     @Binding var moment: String
     @Binding var action: String
+    var follows = "What's the smallest version, for your worst day?"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             LineField(label: "What already happens every day?", prompt: "After I…", text: $moment)
-            LineField(label: "What's the smallest version, for your worst day?", prompt: "Something you could still do then", text: $action)
+            LineField(label: follows, prompt: "Something you could still do then", text: $action)
         }
         // They finish one sentence, so neither begins with a capital.
         #if os(iOS)
@@ -88,7 +89,7 @@ struct HabitFields: View {
 }
 
 /// How the habit reads, once both halves are there.
-private struct HabitSentence: View {
+struct HabitSentence: View {
     let moment: String
     let action: String
 

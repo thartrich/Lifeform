@@ -316,11 +316,11 @@ struct ActivityView: View {
     private func milestone(_ words: String) -> some View {
         if let season, !words.trimmed.isEmpty {
             if season.lookingOutFor == words.trimmed {
-                Text("This is your season's milestone.").font(.lfCallout).foregroundStyle(.secondary)
+                Text("This is your season's declaration.").font(.lfCallout).foregroundStyle(.secondary)
             } else {
-                said(season.lookingOutFor, note: "Your season's milestone now")
-                Button(season.lookingOutFor.trimmed.isEmpty ? "Make it my season's milestone" : "Use these words instead") {
-                    season.lookingOutFor = words.trimmed
+                said(season.lookingOutFor, note: "Your season's declaration now")
+                Button(season.lookingOutFor.trimmed.isEmpty ? "Make it my season's declaration" : "Use these words instead") {
+                    season.say(.declaration, words)
                     try? context.save()
                 }
                 .buttonStyle(.outline)

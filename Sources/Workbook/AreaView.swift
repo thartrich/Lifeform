@@ -241,7 +241,7 @@ struct AreaView: View {
     /// A short list. The petal doesn't fill by itself, because how close this
     /// part of life feels is only the person's to say.
     private var marked: some View {
-        group("Milestones") {
+        group("Moments") {
             MilestoneList(notes: Array(milestones.prefix(3)), showsArea: false)
             if milestones.count > 3 {
                 Button("See all in Look back") { AppState.shared.openLog(area, milestones: true) }
@@ -259,7 +259,8 @@ struct AreaView: View {
                 Text("\(season.title). \(season.span)").font(.lfCallout).foregroundStyle(.secondary)
                 if !ahead.isEmpty {
                     Text(ahead).font(.lfTitle3.weight(.bold)).lineSpacing(3)
-                    if !season.commitment.isEmpty { Text(season.commitment).font(.lfBody).lineSpacing(3) }
+                    let under = season.mindset.isEmpty ? season.commitment : season.mindset
+                    if !under.isEmpty { Text(under).font(.lfBody).lineSpacing(3) }
                 } else if !season.commitment.isEmpty {
                     Text(season.commitment).font(.lfTitle3).lineSpacing(3)
                 }
@@ -337,7 +338,7 @@ struct AreaView: View {
     private var activities: some View {
         section(beganOpen ? "If you want help finding it" : "Something to try") {
             if needsMilestone {
-                Text("Your season doesn't have a milestone yet. “\(Activity.howIWantToFeel.title)” can help you find one.")
+                Text("Your season doesn't have a declaration yet. “\(Activity.howIWantToFeel.title)” can help you find one.")
                     .font(.lfBody)
                     .foregroundStyle(.secondary)
                     .lineSpacing(3)

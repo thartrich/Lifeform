@@ -30,9 +30,9 @@ struct PrincipleDetailView: View {
         return found
     }
 
-    /// The open season, when its commitment serves this principle.
+    /// The open season, when it lives out this principle.
     private var season: Season? {
-        seasons.first { $0.endedAt == nil && $0.servesPrincipleID == id && !$0.commitment.isEmpty }
+        seasons.first { $0.endedAt == nil && $0.principleIDs.contains(id) }
     }
 
     var body: some View {
@@ -76,7 +76,11 @@ struct PrincipleDetailView: View {
             }
             if let season {
                 section("This season") {
-                    Text(season.commitment).font(.lfBody).lineSpacing(3)
+                    Text(season.lookingOutFor.isEmpty ? season.title : season.lookingOutFor).font(.lfTitle3).lineSpacing(3)
+                    if !season.mindset.isEmpty { Quoted(words: season.mindset, note: "How you say it to yourself") }
+                    if !season.commitment.isEmpty { Quoted(words: season.commitment, note: "Commitment") }
+                    let lately = season.felt.suffix(5)
+                    if !lately.isEmpty { Quoted(words: lately.map(\.words).joined(separator: ", "), note: "How it's been feeling") }
                 }
             }
             if !lately.isEmpty {

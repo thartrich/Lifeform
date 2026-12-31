@@ -66,6 +66,8 @@ struct PrincipleRows: View {
 /// What a principle sheet is showing.
 enum PrincipleSheet: Identifiable {
     case add
+    /// A new one that begins with a line they already wrote.
+    case begin(String)
     case edit(Principle)
     case detail(Principle)
     case list
@@ -73,6 +75,7 @@ enum PrincipleSheet: Identifiable {
     var id: String {
         switch self {
         case .add: "add"
+        case .begin(let line): "begin " + line
         case .edit(let principle): "edit " + principle.id
         case .detail(let principle): "detail " + principle.id
         case .list: "list"
@@ -92,6 +95,7 @@ struct PrincipleSheetView: View {
             Group {
                 switch sheet {
                 case .add: PrincipleAddView(onSave: onSave)
+                case .begin(let line): PrincipleEditView(principle: nil, line: line, onSave: onSave)
                 case .edit(let principle): PrincipleEditView(principle: principle, onSave: onSave)
                 case .detail(let principle): PrincipleDetailView(id: principle.id)
                 case .list: PrincipleListView()
@@ -116,54 +120,7 @@ struct PrincipleSheetView: View {
     private var onlyShows: Bool {
         switch sheet {
         case .list, .detail: true
-        case .add, .edit: false
-        }
-    }
-}
-
-/// Which principle a commitment serves: one of the person's own, or a new one
-/// written on the spot.
-struct ServesPicker: View {
-    @Binding var principleID: String
-
-    @Environment(\.principleStore) private var store
-    @State private var sheet: PrincipleSheet?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Which principle does it serve?").font(.lfBodyMedium)
-            if store.all.isEmpty {
-                Button("Add principles") { sheet = .add }
-                    .buttonStyle(.outline)
-            } else {
-                Menu {
-                    Picker("Which principle does it serve?", selection: $principleID) {
-                        ForEach(store.all) { Text($0.title).tag($0.id) }
-                        Text("None for now").tag("")
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                    Divider()
-                    Button("Add a new one…") { sheet = .add }
-                    Button("Edit principles…") { sheet = .list }
-                } label: {
-                    HStack {
-                        Text(store.principle(id: principleID)?.title ?? "Choose")
-                        Spacer(minLength: 12)
-                        Image(systemName: "chevron.up.chevron.down").font(.lfCaption)
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .padding(14)
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.line, lineWidth: 1))
-                    .contentShape(RoundedRectangle(cornerRadius: 14))
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(.plain)
-            }
-        }
-        .sheet(item: $sheet) { sheet in
-            PrincipleSheetView(sheet: sheet) { principleID = $0.id }
+        case .add, .begin, .edit: false
         }
     }
 }
@@ -183,11 +140,11 @@ struct PrincipleEditView: View {
     @State private var iconLoaded = false
     @State private var confirmRemove = false
 
-    init(principle: Principle?, onSave: @escaping (Principle) -> Void = { _ in }) {
+    init(principle: Principle?, line: String = "", onSave: @escaping (Principle) -> Void = { _ in }) {
         self.principle = principle
         self.onSave = onSave
         _title = State(initialValue: principle?.title ?? "")
-        _line = State(initialValue: principle?.line ?? "")
+        _line = State(initialValue: principle?.line ?? line)
         _note = State(initialValue: principle?.note ?? "")
         _questions = State(initialValue: principle?.questions ?? [""])
     }

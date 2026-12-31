@@ -28,16 +28,18 @@ struct SeasonHome: View {
                 detail(season.span)
                 if !season.lookingOutFor.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: "sun.horizon").font(.lfCallout).foregroundStyle(Theme.tealLabel).accessibilityLabel("Milestone ahead")
+                        Image(systemName: "sun.horizon").font(.lfCallout).foregroundStyle(Theme.tealLabel).accessibilityLabel("Declaration")
                         Text(season.lookingOutFor).font(.lfBodyMedium).lineSpacing(3)
                     }
                     .padding(.vertical, 4)
                 }
+                if !season.mindset.isEmpty { detail(season.mindset) }
+                if let habit = SeasonHelp.habit(of: season, in: notes)?.habit { detail(habit.words) }
                 if !season.commitment.isEmpty { detail(season.commitment) }
                 if let step = SeasonPage.page(of: season, in: notes)?.step, !step.isEmpty { detail("Next: \(step)") }
             } else {
                 Text("Name this season").font(.lfTitle3.weight(.bold))
-                detail("What you're focusing on for a while, and how you want to feel by the end.")
+                detail("What you're focusing on for a while, and how you want to feel in it.")
             }
         }
     }

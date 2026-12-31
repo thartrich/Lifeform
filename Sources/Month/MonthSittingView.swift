@@ -23,10 +23,8 @@ struct MonthSittingView: View {
             }
         case .step: MonthStepView(month: month, page: page)
         case .season:
-            if let season, !season.commitment.trimmed.isEmpty {
+            if let season, !(season.commitment + season.lookingOutFor + season.mindset).trimmed.isEmpty {
                 MonthSeasonView(season: season, page: page)
-            } else if let page {
-                PromiseView(note: page, season: season)
             } else {
                 SeasonEditor(season: season)
             }
@@ -181,13 +179,15 @@ private struct MonthSeasonView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isChanging = false
 
+    private var main: String { [season.commitment, season.lookingOutFor, season.mindset].first { !$0.isEmpty } ?? season.title }
+
     var body: some View {
         MonthScreen {
             Text(season.title).eyebrow()
-            Text("“\(season.commitment)”").font(.lfTitle).lineSpacing(4)
-            if !season.lookingOutFor.isEmpty { Quoted(words: season.lookingOutFor, note: "Milestone ahead") }
+            Text("“\(main)”").font(.lfTitle).lineSpacing(4)
+            if !season.commitment.isEmpty, !season.lookingOutFor.isEmpty { Quoted(words: season.lookingOutFor, note: "How you want to feel") }
             if !season.smallest.isEmpty { Quoted(words: season.smallest, note: "Still counts") }
-            Text("Is this still what you're committed to?").font(.lfTitle3).lineSpacing(3)
+            Text(season.commitment.isEmpty ? "Is this still what this season is about?" : "Is this still what you're committed to?").font(.lfTitle3).lineSpacing(3)
         } top: {
             EmptyView()
         } bottom: {
@@ -205,7 +205,7 @@ private struct MonthSeasonView: View {
         }
         // Once it's changed, there's nothing left to ask here.
         .sheet(isPresented: $isChanging, onDismiss: { if hasChanged { dismiss() } }) {
-            if let page { PromiseView(note: page, season: season) } else { SeasonEditor(season: season) }
+            if let page, !season.commitment.isEmpty { PromiseView(note: page, season: season) } else { SeasonEditor(season: season) }
         }
     }
 

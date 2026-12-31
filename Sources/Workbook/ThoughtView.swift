@@ -268,7 +268,7 @@ struct ThoughtView: View {
             }
         }
         let marked = milestones.enumerated().map { index, note in
-            Moment(id: "milestone \(index)", date: note.day, title: "Milestone", words: note.text, milestone: note)
+            Moment(id: "milestone \(index)", date: note.day, title: "A moment", words: note.text, milestone: note)
         }
         return (answers + changes + marked).sorted { $0.date > $1.date }
     }
@@ -389,7 +389,7 @@ struct ThoughtView: View {
     private var choices: some View {
         Group {
             CardGroup {
-                row("Mark a milestone", "A moment worth marking, in your own words") { marking = .new }
+                row("Mark a moment", "One worth keeping, in your own words") { marking = .new }
                 if note.isUnderway {
                     if note.lookingOutFor.isEmpty {
                         row("Name a moment to look out for", "Something to work towards, with no date") { isNaming = true }

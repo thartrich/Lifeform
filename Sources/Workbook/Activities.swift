@@ -253,7 +253,7 @@ extension Activity {
         id: "howIWantToFeel",
         title: "How I want to feel",
         summary: "Put a feeling into words you could look back on.",
-        goodFor: "A season that hasn't got a milestone yet.",
+        goodFor: "A season that hasn't got a declaration yet.",
         whatYouDo: "Write how you'd like to feel, one feeling on each card. Sort them by how often you feel that way now.",
         whatYouLeaveWith: "One line in your own words to head for this season.",
         symbol: "figure.mind.and.body",

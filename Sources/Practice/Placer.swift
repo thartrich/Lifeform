@@ -139,6 +139,23 @@ enum Placer {
         """
     }
 
+    /// Which of someone's own sentences reads most like something they live by.
+    /// nil when it says none does. If it can't be asked, the first stands.
+    @MainActor
+    static func livedLine(from lines: [String], otherwise first: String) async -> String? {
+        guard unavailableReason == nil else { return first }
+        let prompt = """
+        Sentences one person wrote:
+        \(lines.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"))
+
+        A principle is a sentence about how someone wants to live, true on any day. "Rest is part of the work" is one. \
+        "I went to the store" isn't. Which sentence reads most like a principle? Answer with its number only, or none.
+        """
+        guard let reply = await quickly({ try await ask(prompt, as: "You pick one sentence from a list. You only answer with its number, or none.") }) else { return first }
+        guard let digits = reply.split(whereSeparator: { !$0.isNumber }).first, let number = Int(digits), lines.indices.contains(number - 1) else { return nil }
+        return lines[number - 1]
+    }
+
     /// Which question comes next. nil when it can't tell, and then they come
     /// in their set order.
     @MainActor

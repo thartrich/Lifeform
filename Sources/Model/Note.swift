@@ -181,10 +181,11 @@ extension Note {
     }
 }
 
-/// One line of the Log: a practice or a note.
+/// One line of the Log: a practice, a note, or a week of how a season felt.
 enum LogItem: Hashable, Identifiable {
     case entry(Entry)
     case note(Note)
+    case felt(FeltWeek)
 
     var id: Self { self }
 
@@ -192,6 +193,7 @@ enum LogItem: Hashable, Identifiable {
         switch self {
         case .entry(let entry): entry.date
         case .note(let note): note.day
+        case .felt(let week): week.date
         }
     }
 
@@ -199,6 +201,7 @@ enum LogItem: Hashable, Identifiable {
         switch self {
         case .entry(let entry): entry.areas
         case .note(let note): note.areas
+        case .felt(let week): week.season.areas
         }
     }
 
@@ -208,8 +211,8 @@ enum LogItem: Hashable, Identifiable {
     }
 
     /// Newest first. A note that's still waiting on Today isn't in the Log yet.
-    static func all(_ entries: [Entry], _ notes: [Note]) -> [LogItem] {
+    static func all(_ entries: [Entry], _ notes: [Note], _ seasons: [Season] = []) -> [LogItem] {
         let kept = notes.filter { $0.keptAt != nil && !$0.isFromSeason }
-        return (entries.map(LogItem.entry) + kept.map(LogItem.note)).sorted { $0.date > $1.date }
+        return (entries.map(LogItem.entry) + kept.map(LogItem.note) + seasons.flatMap { $0.feltWeeks() }.map(LogItem.felt)).sorted { $0.date > $1.date }
     }
 }

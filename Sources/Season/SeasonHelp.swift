@@ -1,6 +1,6 @@
 import Foundation
 
-/// A season heads for one milestone, in the person's own words, and what helps
+/// A season heads for one declaration, in the person's own words, and what helps
 /// them get there lives in the parts of life it leans on. They say what helps.
 /// Nothing is linked for them, and nothing is measured.
 enum SeasonHelp {
@@ -15,12 +15,12 @@ enum SeasonHelp {
         pages.filter { $0.helps(season) }
     }
 
-    /// Everything that helped, finished or not, to see beside the milestone.
+    /// Everything that helped, finished or not, to see beside the declaration.
     static func helped(_ season: Season, in notes: [Note]) -> [Note] {
         notes.filter { $0.isPage && ($0.helps(season) || (!$0.key.isEmpty && $0.key == season.pageKey)) }
     }
 
-    /// The season's milestone, once it has happened.
+    /// The season's declaration, once they said it was true.
     static func reached(_ season: Season, in notes: [Note]) -> [Note] {
         notes.filter { $0.isMilestone && $0.isMilestone(of: season) }.sorted { $0.day > $1.day }
     }
@@ -37,7 +37,7 @@ enum SeasonHelp {
         return note.helps(season) || note.areas.isEmpty || part(of: note.areas, in: season) != nil
     }
 
-    /// The milestone the last season closed without, to bring along.
+    /// The declaration the last season closed without, to bring along.
     static func carried(from seasons: [Season]) -> String {
         seasons.filter { $0.endedAt != nil }
             .max { ($0.endedAt ?? .distantPast) < ($1.endedAt ?? .distantPast) }?

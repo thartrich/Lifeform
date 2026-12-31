@@ -109,7 +109,7 @@ enum MonthWords {
         case .notice: "Look at your life as it is. Nothing to fix yet."
         case .choose: "\(activity), then a principle in your own words."
         case .attempt: words.isEmpty ? "One small step, and how it went." : "“\(words)” gets one small step."
-        case .keep: "A season, one commitment, and maybe a habit."
+        case .keep: "A season, how you want to feel in it, and maybe a habit."
         }
     }
 

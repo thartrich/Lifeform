@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// The season's milestone: ahead, or marked once it happened. It has no date,
-/// and Lifeform never works out how near it is.
+/// The season's declaration, or the words for it once it's true. It has no
+/// date, and Lifeform never works out how near it is.
 struct SeasonAhead: View {
     let season: Season
     let notes: [Note]
@@ -15,72 +15,47 @@ struct SeasonAhead: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !season.lookingOutFor.isEmpty || reached.isEmpty {
-                Text("Milestone ahead").eyebrow()
-                Group { if season.lookingOutFor.isEmpty { unnamed } else { ahead } }
-                    .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(SoftFill())
+                Text("Declaration").eyebrow()
+                if season.lookingOutFor.isEmpty { unnamed } else { ahead }
             }
             if !reached.isEmpty {
-                Text("Your milestone").eyebrow()
+                Text("What became true").eyebrow()
                 MilestoneList(notes: reached)
             }
         }
-        .sheet(isPresented: $naming) { NameSeasonMilestoneView(season: season) }
+        .sheet(isPresented: $naming) { NameDeclarationView(season: season) }
         .sheet(isPresented: $marking) { MarkMilestoneView(season: season) }
     }
 
     private var ahead: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                MilestoneMark(isAhead: true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(season.lookingOutFor).font(.lfTitle3.weight(.bold)).lineSpacing(3).textSelection(.enabled)
-                    Text("No date. You'll know when it's true.").font(.lfCallout).foregroundStyle(.secondary)
-                }
-            }
+            Text(season.lookingOutFor).font(.lfTitle.weight(.bold)).lineSpacing(4).textSelection(.enabled)
             WrapLayout(spacing: 10) {
-                Button("It's here") { marking = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
                 Button("Say it differently") { naming = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                Button("It's true now") { marking = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
     }
 
     private var unnamed: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("How do you want to feel by the end of this season?").font(.lfTitle3).lineSpacing(3)
+            Text("How do you want to feel?").font(.lfTitle3).lineSpacing(3)
             Button("Say it in your words") { naming = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SoftFill())
     }
 }
 
-/// The question behind a season's milestone. One the last season closed
-/// without can come along.
-struct SeasonMilestoneField: View {
-    @Binding var words: String
-    var carried = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LineField(label: "How do you want to feel by the end?", prompt: "In your own words, or leave it for later", text: $words)
-            Text("This is your season's milestone. It has no date, and it shows on the parts of life it's for.")
-                .font(.lfCallout)
-                .foregroundStyle(.secondary)
-                .lineSpacing(3)
-            if !carried.isEmpty, words.trimmed.isEmpty {
-                Text("From last season: “\(carried)”").font(.lfCallout).lineSpacing(3)
-                Button("Bring it along") { words = carried }.buttonStyle(OutlineButtonStyle(isSmall: true))
-            }
-        }
-    }
-}
-
-struct NameSeasonMilestoneView: View {
+/// Changes what a season declares. What it said before stays with it.
+struct NameDeclarationView: View {
     let season: Season
 
     @Environment(\.modelContext) private var context
     @Query private var seasons: [Season]
     @State private var words: String
+    @State private var dictation = Dictation()
 
     init(season: Season) {
         self.season = season
@@ -88,12 +63,15 @@ struct NameSeasonMilestoneView: View {
     }
 
     var body: some View {
-        // Left empty, the season heads for nothing in particular.
-        EditorSheet(title: "Milestone ahead", canSave: !words.trimmed.isEmpty || !season.lookingOutFor.isEmpty) {
-            season.lookingOutFor = words.trimmed
+        EditorSheet(title: "Declaration", canSave: words.trimmed != season.lookingOutFor) {
+            season.say(.declaration, words)
             try? context.save()
         } content: {
-            SeasonMilestoneField(words: $words, carried: SeasonHelp.carried(from: seasons))
+            VStack(alignment: .leading, spacing: 14) {
+                Text("How do you want to feel?").font(.lfTitle3).lineSpacing(3)
+                DeclarationFields(words: $words, carried: SeasonHelp.carried(from: seasons), dictation: dictation)
+                Text("Say it as if it's already true. There's no date on it.").font(.lfCallout).foregroundStyle(.secondary).lineSpacing(3)
+            }
         }
     }
 }
@@ -114,7 +92,7 @@ struct SeasonHelpList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("What helps you get there").eyebrow()
+            Text("What helps").eyebrow()
             ForEach(season.areas, id: \.self) { area in
                 VStack(alignment: .leading, spacing: 10) {
                     part(area)
