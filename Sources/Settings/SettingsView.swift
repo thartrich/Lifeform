@@ -39,7 +39,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Appearance") { AppearancePicker(selection: $appearance) }
+                section("Appearance", footer: appearanceFooter) { AppearancePicker(selection: $appearance) }
                 rhythmSection
                 if Keeping.isFullView { heldNotifications } else { notificationSection }
                 #if os(macOS)
@@ -81,6 +81,15 @@ struct SettingsView: View {
         .task(id: scenePhase) { isBlocked = await Reminders.shared.isBlocked() }
         #if os(macOS)
         .frame(height: 640)
+        #endif
+    }
+
+    /// Only iPhone says it, as Apple's own Settings do there.
+    private var appearanceFooter: String {
+        #if os(iOS)
+        "System follows this device's own light or dark setting."
+        #else
+        ""
         #endif
     }
 
@@ -391,7 +400,8 @@ private struct SettingsTile: View {
     }
 }
 
-/// Three small pages: white, black, and half of each. Under them, the style.
+/// Three small pictures of Lifeform: light, dark, and half of each. The Mac
+/// rings the one in use and iPhone checks it. Under them, the style.
 struct AppearancePicker: View {
     @Binding var selection: Appearance
     @AppStorage(SettingsKey.style) private var style: Style = .minimal
@@ -415,13 +425,6 @@ struct AppearancePicker: View {
         }
     }
 
-    /// Wide like a Mac's screen, or tall like an iPhone's.
-    #if os(macOS)
-    private static let size = CGSize(width: 72, height: 50), corner: CGFloat = 9
-    #else
-    private static let size = CGSize(width: 64, height: 86), corner: CGFloat = 13
-    #endif
-
     private var dissolvingStyle: Binding<Style> {
         Binding { style } set: { new in
             guard new != style else { return }
@@ -438,21 +441,13 @@ struct AppearancePicker: View {
     }
 
     private var pages: some View {
-        HStack {
+        HStack(spacing: 0) {
             ForEach(Appearance.allCases) { option in
                 let isOn = selection == option
                 Button { choose(option) } label: {
-                    VStack(spacing: 10) {
-                        page(option)
-                            .padding(4)
-                            .overlay(RoundedRectangle(cornerRadius: Self.corner + 4)
-                                .strokeBorder(isOn ? Theme.tealLabel : .clear, lineWidth: 2))
-                        Text(option.title)
-                            .font(.lfCallout.weight(isOn ? .semibold : .regular))
-                            .foregroundStyle(Theme.ink)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
+                    label(option, isOn: isOn)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(option.title)
@@ -461,31 +456,35 @@ struct AppearancePicker: View {
         }
     }
 
-    @ViewBuilder
-    private func paper(dark: Bool) -> some View {
-        if style == .warm {
-            Style.warmFade(dark: dark)
-        } else {
-            dark ? Color.black : Color.white
+    private func label(_ option: Appearance, isOn: Bool) -> some View {
+        #if os(macOS)
+        VStack(spacing: 8) {
+            AppearancePreview(option: option, style: style)
+                .padding(5)
+                .overlay(RoundedRectangle(cornerRadius: AppearancePreview.corner + 5)
+                    .strokeBorder(isOn ? Theme.tealLabel : .clear, lineWidth: 2))
+            Text(option.title)
+                .font(.lfCallout.weight(isOn ? .semibold : .regular))
+                .foregroundStyle(Theme.ink)
         }
-    }
-
-    private func page(_ option: Appearance) -> some View {
-        HStack(spacing: 0) {
-            paper(dark: option == .dark)
-            paper(dark: option != .light)
-        }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .overlay(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 7) {
-                Capsule().frame(width: 26, height: 8)
-                Capsule().frame(width: 42, height: 5)
-                Capsule().frame(width: 42, height: 5)
+        #else
+        VStack(spacing: 11) {
+            AppearancePreview(option: option, style: style)
+            Text(option.title).foregroundStyle(Theme.ink)
+            ZStack {
+                if isOn {
+                    Circle().fill(Theme.teal)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                } else {
+                    Circle().strokeBorder(Color.gray, lineWidth: 1.6)
+                }
             }
-            .foregroundStyle(.gray)
-            .padding(Self.corner - 1)
+            .frame(width: 23, height: 23)
         }
-        .clipShape(RoundedRectangle(cornerRadius: Self.corner))
-        .overlay(RoundedRectangle(cornerRadius: Self.corner).strokeBorder(Color.gray.opacity(0.4), lineWidth: 1))
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        #endif
     }
 }

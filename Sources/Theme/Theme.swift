@@ -163,10 +163,12 @@ enum Style: String, CaseIterable, Identifiable {
 
     /// Warm's soft fade: sand to water in light mode, deep water in dark mode.
     static func warmFade(dark: Bool) -> LinearGradient {
-        LinearGradient(colors: dark
-                       ? [Color(red: 0.129, green: 0.224, blue: 0.290), Color(red: 0.071, green: 0.125, blue: 0.165)]
-                       : [Color(red: 0.95, green: 0.94, blue: 0.91), Color(red: 0.84, green: 0.89, blue: 0.89)],
-                       startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: warmColors(dark: dark), startPoint: .top, endPoint: .bottom)
+    }
+
+    static func warmColors(dark: Bool) -> [Color] {
+        dark ? [Color(red: 0.129, green: 0.224, blue: 0.290), Color(red: 0.071, green: 0.125, blue: 0.165)]
+             : [Color(red: 0.95, green: 0.94, blue: 0.91), Color(red: 0.84, green: 0.89, blue: 0.89)]
     }
 }
 
