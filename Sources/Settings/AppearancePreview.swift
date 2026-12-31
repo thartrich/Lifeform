@@ -47,8 +47,9 @@ private struct PreviewColors {
     var isDark: Bool
     // The wallpaper
     var sky: [Color], sun: Color, glow: Double
+    /// Each wave's color where it's lightest and where it's deepest.
     var folds: [[Color]]
-    var edge: Color, edgeStrength: Double, shade: Double
+    var edge: Color, edgeStrength: Double
     var clock: Color
     // Lifeform
     var macPaper: Color, phonePaper: Color, sidebar: Color
@@ -59,10 +60,10 @@ private struct PreviewColors {
 
     static let light = PreviewColors(
         isDark: false,
-        sky: [hex(0xDCCBAE), hex(0xCDB089)], sun: hex(0xEFE2C6), glow: 0.75,
-        folds: [[hex(0xD9C6AC), hex(0xC2A17A)], [hex(0xCFC2B4), hex(0xA88F7C)], [hex(0xC0CBCA), hex(0x86A3A9)],
-                [hex(0x9DB4B8), hex(0x5F8088)], [hex(0x7F9BA2), hex(0x456069)]],
-        edge: hex(0xFBF6EA), edgeStrength: 0.38, shade: 0.16,
+        sky: [hex(0xE2C89C), hex(0xD2A56C)], sun: hex(0xF7EACE), glow: 0.8,
+        folds: [[hex(0xDCC09D), hex(0xC89B68)], [hex(0xCCB7A5), hex(0xAB8A70)], [hex(0xAEC4C6), hex(0x779FA8)],
+                [hex(0x83A3A9), hex(0x4C747F)], [hex(0x5E818B), hex(0x34515C)]],
+        edge: hex(0xFBF6EA), edgeStrength: 0.3,
         clock: hex(0x2B3A40),
         macPaper: .white, phonePaper: .white, sidebar: hex(0xF1F2F3),
         ink: hex(0x1B1B1D), words: hex(0xB9BBBF), line: Color.black.opacity(0.13),
@@ -70,10 +71,10 @@ private struct PreviewColors {
 
     static let dark = PreviewColors(
         isDark: true,
-        sky: [hex(0x161D24), hex(0x2E2C33)], sun: hex(0xA8946C), glow: 0.4,
-        folds: [[hex(0x453E41), hex(0x26262D)], [hex(0x36404B), hex(0x1D252E)], [hex(0x2F4A54), hex(0x18242C)],
-                [hex(0x263F4A), hex(0x131D24)], [hex(0x1F333D), hex(0x0E151A)]],
-        edge: hex(0xA9C0C6), edgeStrength: 0.22, shade: 0.32,
+        sky: [hex(0x131C24), hex(0x34303C)], sun: hex(0xC0A672), glow: 0.55,
+        folds: [[hex(0x4B4143), hex(0x302C32)], [hex(0x374150), hex(0x222B37)], [hex(0x2E505C), hex(0x1D303B)],
+                [hex(0x23414D), hex(0x152630)], [hex(0x1A323E), hex(0x0F1C23)]],
+        edge: hex(0xA9C0C6), edgeStrength: 0.18,
         clock: .white,
         macPaper: hex(0x1E1E1E), phonePaper: .black, sidebar: hex(0x2A2B2D),
         ink: .white, words: hex(0x6D6F74), line: Color.white.opacity(0.2),
@@ -118,20 +119,18 @@ private struct PreviewWallpaper {
         let edge = Gradient(stops: [.init(color: colors.edge.opacity(colors.edgeStrength * 0.4), location: 0),
                                     .init(color: colors.edge.opacity(colors.edgeStrength), location: 0.55),
                                     .init(color: colors.edge.opacity(colors.edgeStrength * 0.6), location: 1)])
+        // The waves cast no shadow on each other.
         for (fold, fill) in zip(Self.folds, colors.folds) {
             var top = Path()
             top.move(to: CGPoint(x: 0, y: fold.start * h))
             top.addCurve(to: CGPoint(x: w, y: fold.end * h),
                          control1: CGPoint(x: fold.control1.x * w, y: fold.control1.y * h),
                          control2: CGPoint(x: fold.control2.x * w, y: fold.control2.y * h))
-            var body = top
-            body.addLine(to: CGPoint(x: w, y: h * 1.3))
-            body.addLine(to: CGPoint(x: 0, y: h * 1.3))
-            body.closeSubpath()
-            var shadow = context
-            shadow.addFilter(.blur(radius: h * 0.035))
-            shadow.fill(body, with: .color(Color.black.opacity(colors.shade)))
-            context.fill(body, with: .linearGradient(Gradient(colors: fill),
+            var wave = top
+            wave.addLine(to: CGPoint(x: w, y: h))
+            wave.addLine(to: CGPoint(x: 0, y: h))
+            wave.closeSubpath()
+            context.fill(wave, with: .linearGradient(Gradient(colors: fill),
                                                      startPoint: CGPoint(x: w * 0.62, y: (fold.top + 0.08) * h),
                                                      endPoint: CGPoint(x: w * 0.38, y: (fold.top + 0.62) * h)))
             context.stroke(top, with: .linearGradient(edge, startPoint: .zero, endPoint: CGPoint(x: w, y: 0)),
