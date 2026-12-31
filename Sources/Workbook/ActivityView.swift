@@ -9,6 +9,8 @@ struct ActivityStart: Identifiable {
     var firstCard = ""
     /// The page it was opened from. Its small step goes back there.
     var note: Note?
+    /// The season it was opened from. Its page helps with it.
+    var season: Season?
     /// Called once those words are on a saved page.
     var taken: () -> Void = {}
 
@@ -23,6 +25,7 @@ struct ActivityView: View {
     private let firstCard: String
     private let taken: () -> Void
     private let from: Note?
+    private let helping: Season?
 
     private enum Stage: Hashable {
         case start
@@ -76,6 +79,7 @@ struct ActivityView: View {
         firstCard = start.firstCard
         taken = start.taken
         from = start.note
+        helping = start.season
         isWritten = start.page.map { !$0.hasBoard } ?? false
         beginsNew = start.page == nil
         _page = State(initialValue: start.page)
@@ -563,6 +567,7 @@ struct ActivityView: View {
             guard items != blankItems || answers != blankAnswers || !smallTry.trimmed.isEmpty else { return }
             let new = WorkbookPage(activity: activity)
             new.noteKey = from?.key ?? ""
+            if let helping { new.setHelps(true, helping) }
             context.insert(new)
             page = new
         }

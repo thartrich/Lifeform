@@ -69,6 +69,11 @@ final class Season {
     /// The page the commitment lives on, and since when.
     var pageKey: String = ""
     var pageFrom: Date?
+    /// How its milestone and what helps remember it. See Season/SeasonHelp.swift.
+    var key: String = ""
+    /// The milestone ahead: how they want to feel by the end. Empty once it's
+    /// marked, or when they left it for later.
+    var lookingOutFor: String = ""
     /// One area on each line. Plain text, so seasons saved before areas
     /// arrived open just as they were.
     private var areasRaw: String = ""
@@ -87,6 +92,7 @@ final class Season {
 
     init(name: String, startedAt: Date = Date(), roughEnd: String = "", commitment: String = "",
          smallest: String = "", servesPrincipleID: String = "") {
+        key = UUID().uuidString
         self.name = name
         self.startedAt = startedAt
         self.roughEnd = roughEnd
@@ -120,6 +126,8 @@ final class WorkbookPage {
     var keptAt: Date?
     /// The page it was started from. Its small step goes back there.
     var noteKey: String = ""
+    /// The seasons it helps with. See Season/SeasonHelp.swift.
+    var helpsRaw: String = ""
 
     var activity: Activity { Activity.known(activityRaw) }
 

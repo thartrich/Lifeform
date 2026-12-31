@@ -53,6 +53,7 @@ enum PreviewData {
                             commitment: "Write before email, one morning a week.",
                             smallest: "One paragraph", servesPrincipleID: "all-in")
         season.areas = ["Work", "Impact"]
+        season.lookingOutFor = "I like what I make again."
         season.resting = ["Recreation"]
         season.changes = [FormChange(date: calendar.date(byAdding: .day, value: -6, to: Date())!,
                                      from: "Write before email, two mornings a week.",

@@ -22,14 +22,22 @@ struct SeasonHome: View {
         row(symbol: "leaf") {
             if let season {
                 HStack(spacing: 10) {
-                    Text(season.commitment.isEmpty ? season.title : season.commitment).font(.lfTitle3.weight(.bold)).lineSpacing(3)
+                    Text(season.title).font(.lfTitle3.weight(.bold)).lineSpacing(3)
                     AreaDots(areas: season.areas)
                 }
-                detail(season.commitment.isEmpty ? season.span : "\(season.title). \(season.span)")
+                detail(season.span)
+                if !season.lookingOutFor.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "sun.horizon").font(.lfCallout).foregroundStyle(Theme.tealLabel).accessibilityLabel("Milestone ahead")
+                        Text(season.lookingOutFor).font(.lfBodyMedium).lineSpacing(3)
+                    }
+                    .padding(.vertical, 4)
+                }
+                if !season.commitment.isEmpty { detail(season.commitment) }
                 if let step = SeasonPage.page(of: season, in: notes)?.step, !step.isEmpty { detail("Next: \(step)") }
             } else {
                 Text("Name this season").font(.lfTitle3.weight(.bold))
-                detail("What you're focusing on for a few months, and one thing you'll commit to.")
+                detail("What you're focusing on for a while, and how you want to feel by the end.")
             }
         }
     }

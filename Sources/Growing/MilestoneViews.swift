@@ -21,11 +21,13 @@ struct MilestoneRow: View {
     let note: Note
     /// Left out on its own page, where the area is plain to see.
     var showsArea = true
+    /// The season it was ahead for, by name.
+    var season = ""
 
     private var caption: String {
         let date = note.day.formatted(.dateTime.month(.wide).day())
         let names = showsArea ? AreaStore.shared.names(of: note.areas) : ""
-        return names.isEmpty ? date : "\(date) · \(names)"
+        return [date, names, season].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var body: some View {
@@ -56,15 +58,19 @@ struct MilestoneList: View {
     /// Off in a sheet, which has nowhere to go.
     var opens = true
 
+    @Query private var seasons: [Season]
+
+    private func season(of note: Note) -> String { seasons.first(where: note.isMilestone(of:))?.title ?? "" }
+
     var body: some View {
         VStack(spacing: 0) {
             ForEach(notes) { note in
                 Rectangle().fill(Theme.line).frame(height: 1)
                 if opens {
-                    NavigationLink(value: LifeStop.log(.note(note))) { MilestoneRow(note: note, showsArea: showsArea) }
+                    NavigationLink(value: LifeStop.log(.note(note))) { MilestoneRow(note: note, showsArea: showsArea, season: season(of: note)) }
                         .buttonStyle(.plain)
                 } else {
-                    MilestoneRow(note: note, showsArea: showsArea)
+                    MilestoneRow(note: note, showsArea: showsArea, season: season(of: note))
                 }
             }
         }
@@ -120,6 +126,8 @@ struct MarkMilestoneView: View {
     private let note: Note?
     /// The only page on offer, when it began on one.
     private let origin: String?
+    /// The season it was ahead for.
+    private var season: Season?
     /// Called with one that's marked from a page.
     private var marked: (Note) -> Void = { _ in }
 
@@ -133,6 +141,14 @@ struct MarkMilestoneView: View {
         note = nil
         origin = page.key
         _draft = State(initialValue: MilestoneDraft(page: page, happened: happened))
+    }
+
+    /// The season's milestone, now that it's true.
+    init(season: Season) {
+        self.season = season
+        note = nil
+        origin = nil
+        _draft = State(initialValue: MilestoneDraft(season: season))
     }
 
     /// A note that becomes one, or a milestone to change.
@@ -152,7 +168,7 @@ struct MarkMilestoneView: View {
                 LineField(label: "What happened?", prompt: "In your own words", text: $draft.words)
                 DatePicker("When was it?", selection: $draft.day, in: ...Date(), displayedComponents: .date)
                     .font(.lfBodyMedium)
-                MilestoneFields(draft: $draft, pages: pages.filter { origin == nil || $0.key == origin })
+                MilestoneFields(draft: $draft, pages: season == nil ? pages.filter { origin == nil || $0.key == origin } : [])
             }
         }
     }
@@ -161,6 +177,10 @@ struct MarkMilestoneView: View {
         let milestone = note ?? Note(draft.words.trimmed, createdAt: draft.day)
         if note == nil { context.insert(milestone) }
         draft.apply(to: milestone, pages: pages)
+        if let season {
+            milestone.milestoneSeason = season.key
+            season.lookingOutFor = ""
+        }
         try? context.save()
         Reminders.shared.markHere()
         marked(milestone)
@@ -173,6 +193,7 @@ struct MilestoneView: View {
 
     @Environment(\.modelContext) private var context
     @Query private var notes: [Note]
+    @Query private var seasons: [Season]
     @State private var editing = false
     @State private var made = ""
     @State private var isShaping = false
@@ -203,6 +224,7 @@ struct MilestoneView: View {
                             .buttonStyle(OutlineButtonStyle(isSmall: true))
                     }
                 }
+                if let season = seasons.first(where: note.isMilestone(of:)) { helped(season) }
                 if showsCare { CareCard { showsCare = false } }
                 next
                 VStack(alignment: .leading, spacing: 12) {
@@ -231,6 +253,19 @@ struct MilestoneView: View {
         #endif
         .sheet(isPresented: $editing) { MarkMilestoneView(note: note) }
         .sheet(isPresented: $isShaping) { HabitFromMilestoneView(milestone: note) { began($0) } }
+    }
+
+    /// The season it was ahead for, and what they said helped.
+    private func helped(_ season: Season) -> some View {
+        let pages = SeasonHelp.helped(season, in: notes)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("From \(season.title)").eyebrow()
+            ForEach(pages) { page in
+                NavigationLink(value: LifeStop.log(.note(page))) { ThoughtRow(note: page) }.buttonStyle(.plain)
+            }
+            NavigationLink(value: LifeStop.season(season.endedAt == nil ? nil : season)) { Text("See the season") }
+                .buttonStyle(OutlineButtonStyle(isSmall: true))
+        }
     }
 
     // MARK: What's next
@@ -395,6 +430,7 @@ struct SeasonCloseView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
     @State private var marking: Note?
+    @State private var isHere = false
 
     private var ahead: [Note] { notes.filter { $0.isUnderway && !$0.lookingOutFor.isEmpty } }
 
@@ -404,6 +440,7 @@ struct SeasonCloseView: View {
         } content: {
             VStack(alignment: .leading, spacing: 32) {
                 SeasonStoryView(season: season, notes: notes, opens: false)
+                if !season.lookingOutFor.isEmpty { milestone }
                 if !ahead.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Did this happen?").eyebrow()
@@ -427,6 +464,27 @@ struct SeasonCloseView: View {
             }
         }
         .sheet(item: $marking) { MarkMilestoneView(page: $0, happened: true) }
+        .sheet(isPresented: $isHere) { MarkMilestoneView(season: season) }
+    }
+
+    private var milestone: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Is this true now?").eyebrow()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 12) {
+                    MilestoneMark(isAhead: true)
+                    Text(season.lookingOutFor).font(.lfTitle3).lineSpacing(3)
+                }
+                Button("It's here") { isHere = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(SoftFill())
+            Text("If not, leave it. You can bring it into your next season, or let it go.")
+                .font(.lfCallout)
+                .foregroundStyle(.secondary)
+                .lineSpacing(3)
+        }
     }
 }
 

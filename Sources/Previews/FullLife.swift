@@ -237,6 +237,8 @@ struct FullDays {
 
     // MARK: Seasons
 
+    private static let seasonKey = "learning-with-my-hands"
+
     func seasons() -> [Season] {
         let before = Season(name: "Getting my evenings back", startedAt: day("9-01"), roughEnd: "", commitment: "Leave at five, three days a week.",
                             smallest: "Five once.", servesPrincipleID: "family")
@@ -253,6 +255,8 @@ struct FullDays {
                             smallest: "Twenty minutes with the sandpaper.", servesPrincipleID: "craft")
         season.motive = "I want something at the end of the day I can point to."
         season.areas = ["Making"]
+        season.key = Self.seasonKey
+        season.lookingOutFor = "I trust my hands."
         season.resting = ["Impact"]
         season.changes = [FormChange(date: day("11-29", 9), from: "Repair one thing every week.", to: "Saturday mornings at the repair shop.",
                                      reason: "I stopped. Every week started to feel like homework. Saturdays never did.")]
@@ -277,6 +281,7 @@ struct FullDays {
         restless.tellWhatHelped("It lives under the table now.", now: day("11-30", 20, 1))
         _ = restless.answerHabit(.justHappens, now: day("12-20", 20))
         restless.keepHabitAsMine(now: day("12-20", 20, 1))
+        restless.helpsRaw = Self.seasonKey
 
         let empty = page("I get home with nothing left for anyone", on: day("12-15", 21), areas: ["Personal"])
         empty.opensWithFeeling = true

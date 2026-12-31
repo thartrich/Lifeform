@@ -15,6 +15,8 @@ enum SeasonPage {
     static func connect(_ context: ModelContext) {
         let notes = (try? context.fetch(FetchDescriptor<Note>())) ?? []
         for note in notes where note.isPage && note.key.isEmpty { note.key = UUID().uuidString }
+        // Seasons from before milestones ahead have no key yet.
+        for season in (try? context.fetch(FetchDescriptor<Season>())) ?? [] where season.key.isEmpty { season.key = UUID().uuidString }
         let newestFirst = FetchDescriptor<Season>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         if let season = try? context.fetch(newestFirst).first(where: { $0.endedAt == nil }), !season.commitment.trimmed.isEmpty {
             if let page = page(of: season, in: notes) {

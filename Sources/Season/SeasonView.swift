@@ -7,9 +7,14 @@ struct SeasonView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
     @Query private var notes: [Note]
+    @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
 
     @State private var editing: SeasonSheet?
     @State private var closing: Season?
+    @State private var adding: Season?
+    /// Chosen in the sheet, to open once that has closed.
+    @State private var chosen: Activity?
+    @State private var opened: ActivityStart?
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     private var past: [Season] { seasons.filter { $0.endedAt != nil } }
@@ -29,6 +34,11 @@ struct SeasonView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .sheet(item: $closing) { SeasonCloseView(season: $0) }
+        .sheet(item: $adding, onDismiss: {
+            if let chosen, let season { opened = ActivityStart(activity: chosen, season: season) }
+            chosen = nil
+        }) { AddHelpView(season: $0) { chosen = $0 } }
+        .sheet(item: $opened) { ActivityView(start: $0) }
         .sheet(item: $editing) { sheet in
             switch sheet {
             case .new: SeasonEditor(season: nil)
@@ -41,7 +51,7 @@ struct SeasonView: View {
     private var noSeason: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Name this season.").font(.lfDisplay)
-            Text("A season is a time in your life, not a date on the calendar. It holds one commitment.")
+            Text("A season is a time in your life, not a date on the calendar. It can hold how you want to feel by the end, and one commitment.")
                 .font(.lfCallout)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)
@@ -56,6 +66,8 @@ struct SeasonView: View {
                 Text(season.title).font(.lfDisplay)
                 Text(season.span).font(.lfCallout).foregroundStyle(.secondary)
             }
+
+            SeasonAhead(season: season, notes: notes)
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Commitment").eyebrow()
@@ -130,7 +142,7 @@ struct SeasonView: View {
         .accessibilityHint("Opens the commitment's page")
     }
 
-    /// What the commitment is for and what rests. Each opens the area's page.
+    /// What the season is for, with what helps in each part, and what rests. Each opens the area's page.
     @ViewBuilder
     private func seasonAreas(_ season: Season) -> some View {
         if season.areas.isEmpty {
@@ -138,12 +150,9 @@ struct SeasonView: View {
                 .buttonStyle(.plain)
                 .font(.lfCallout)
                 .foregroundStyle(Theme.tealLabel)
-        } else {
-            areaRows("It's for", season.areas) { area in
-                let line = LifeLines.shared.line(for: area).trimmed
-                return line.isEmpty ? "Open for now" : line
-            }
         }
+        SeasonHelpList(season: season, notes: notes, pages: pages) { adding = season }
+            .padding(.top, 4)
         if !season.resting.isEmpty {
             areaRows("Resting for now", season.resting, isHollow: true) { _ in "Back when you say" }
         }
@@ -224,6 +233,7 @@ private enum SeasonSheet: String, Identifiable {
 struct SeasonDraft {
     var name = ""
     var roughEnd = ""
+    var lookingOutFor = ""
     var commitment = ""
     var motive = ""
     var smallest = ""
@@ -241,6 +251,7 @@ struct SeasonDraft {
     init(_ season: Season) {
         name = season.name
         roughEnd = season.roughEnd
+        lookingOutFor = season.lookingOutFor
         commitment = season.commitment
         motive = season.motive
         smallest = season.smallest
@@ -249,11 +260,12 @@ struct SeasonDraft {
         resting = season.resting
     }
 
-    var isEmpty: Bool { name.trimmed.isEmpty && commitment.trimmed.isEmpty }
+    var isEmpty: Bool { name.trimmed.isEmpty && commitment.trimmed.isEmpty && lookingOutFor.trimmed.isEmpty }
 
     func apply(to season: Season) {
         season.name = name.trimmed
         season.roughEnd = roughEnd.trimmed
+        season.lookingOutFor = lookingOutFor.trimmed
         season.commitment = commitment.trimmed
         season.motive = motive.trimmed
         season.smallest = smallest.trimmed
@@ -274,16 +286,19 @@ struct SeasonFields: View {
     @Binding var draft: SeasonDraft
     /// Left out of the first setup, where there's enough to answer already.
     var asksWhatRests = true
+    /// A milestone the last season closed without.
+    var carried = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             LineField(label: "What would you call this season?", prompt: "A few words", text: $draft.name)
-            LineField(label: "Roughly when might it end?", prompt: "A month or two is precise enough", text: $draft.roughEnd)
-            LineField(label: "What one thing will you commit to?", prompt: "In your own words", text: $draft.commitment)
+            LineField(label: "Roughly when might it end?", prompt: "A few months, a year, or whenever it's done", text: $draft.roughEnd)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Which parts of your life is it for?").font(.lfBodyMedium)
                 AreaPicker(selection: $draft.areas)
             }
+            SeasonMilestoneField(words: $draft.lookingOutFor, carried: carried)
+            LineField(label: "What one thing will you commit to?", prompt: "In your own words", text: $draft.commitment)
             LineField(label: "What makes you want this?", prompt: "For the doing of it, for what it brings, or both", text: $draft.motive)
             LineField(label: "What's the smallest version that still counts?", prompt: "For the hard days", text: $draft.smallest)
             ServesPicker(principleID: $draft.servesPrincipleID)
@@ -305,6 +320,7 @@ struct SeasonEditor: View {
     let season: Season?
 
     @Environment(\.modelContext) private var context
+    @Query private var seasons: [Season]
     @State private var draft: SeasonDraft
 
     init(season: Season?) {
@@ -317,7 +333,7 @@ struct SeasonEditor: View {
             if let season { draft.apply(to: season) } else { context.insert(draft.makeSeason()) }
             SeasonPage.connect(context)
         } content: {
-            SeasonFields(draft: $draft)
+            SeasonFields(draft: $draft, carried: season == nil ? SeasonHelp.carried(from: seasons) : "")
         }
     }
 }

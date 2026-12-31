@@ -266,6 +266,7 @@ enum Ines {
         var screen: [TourBlock] = [
             .title("Learning with my hands"),
             .quiet("November to February, maybe"),
+            .card([.label("Milestone ahead"), .text("I trust my hands.")]),
             .card([
                 .label("Commitment"),
                 .text(form),
@@ -288,10 +289,12 @@ enum Ines {
         id: "season", date: "Sunday, November 1", title: "She names the season",
         story: "Ruth at the repair shop said yes to one Saturday. Ines decides this is a time in her life, and names it.",
         steps: [
-            TourStep(caption: "One season, one commitment.", detail: "She writes why she wants it, and what still counts on a hard day.", place: "Season", screen: [
+            TourStep(caption: "One season, one milestone, one commitment.", detail: "She writes why she wants it, and what still counts on a hard day.", place: "Season", screen: [
                 .title("New season"),
                 .text("What would you call this season?"),
                 .answer("Learning with my hands"),
+                .text("How do you want to feel by the end?"),
+                .answer("I trust my hands."),
                 .text("What one thing will you commit to?"),
                 .answer(commitment),
                 .text("What makes you want this?"),
@@ -557,7 +560,7 @@ enum Ines {
                 .title("Making"),
                 .card([.text("Saturday mornings at the bench.")]),
                 .label("This season"),
-                .card([.text(newCommitment), .quiet("Learning with my hands")]),
+                .card([.quiet("Learning with my hands"), .text("I trust my hands."), .quiet(newCommitment)]),
                 .label("Milestones"),
                 .milestone("December 12", .making, lamp),
                 .label("Yours now"),

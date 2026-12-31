@@ -77,6 +77,7 @@ struct ThoughtView: View {
                 if !note.lookingOutFor.isEmpty {
                     LookingOutFor(note: note) { marking = .happened } change: { isNaming = true }
                 }
+                if let season, SeasonHelp.canHelp(note, season) { HelpsSwitch(season: season, helper: note) }
                 if !note.yours.isEmpty { YoursNow(notes: [note]) }
                 if let promise { commitment(promise) }
                 // Near the top until there's one, so it isn't missed.

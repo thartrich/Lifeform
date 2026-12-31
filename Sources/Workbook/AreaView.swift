@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// One part of a life: its line and how close it feels, then what's under way,
-/// something to try, and so far. A section appears once there's something to
+/// One part of a life: its line and how close it feels, then this season and
+/// what helps with it, what else is under way, something to try, and so far. A section appears once there's something to
 /// put in it.
 struct AreaView: View {
     let area: String
@@ -38,14 +38,22 @@ struct AreaView: View {
     private var isOnly: Bool { isFront && areas.all.count == 1 }
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     private var touched: [LogItem] { LogItem.all(entries, notes.filter { !$0.isUnderway && !$0.isResting && !$0.isMilestone }).filter { $0.areas.contains(area) } }
+    /// The season, when this part is one it's for.
+    private var leaning: Season? { season.flatMap { !isOnly && $0.areas.contains(area) ? $0 : nil } }
+    private var helping: [Note] { leaning.map { SeasonHelp.notes(for: $0, in: notes).filter(isHere) } ?? [] }
+    private var helpingPages: [WorkbookPage] {
+        leaning.map { SeasonHelp.pages(for: $0, in: pages).filter { $0.activity.area == area } } ?? []
+    }
+    private func isHelping(_ note: Note) -> Bool { leaning.map(note.helps) ?? false }
+    private func isHelping(_ page: WorkbookPage) -> Bool { leaning.map(page.helps) ?? false }
     /// The commitment's page, which This season already shows.
     private var promise: Note? {
         guard let season, season.areas.contains(area) else { return nil }
         return SeasonPage.page(of: season, in: notes)
     }
     private func isHere(_ note: Note) -> Bool { note.areas.contains(area) || (isOnly && note.hasNoPart) }
-    private var underway: [Note] { notes.filter { $0.isUnderway && isHere($0) && $0.key != promise?.key } }
-    private var begun: [WorkbookPage] { pages.filter { $0.keptAt == nil && ($0.activity.area == area || (isOnly && $0.hasNoPart)) } }
+    private var underway: [Note] { notes.filter { $0.isUnderway && isHere($0) && $0.key != promise?.key && !isHelping($0) } }
+    private var begun: [WorkbookPage] { pages.filter { $0.keptAt == nil && ($0.activity.area == area || (isOnly && $0.hasNoPart)) && !isHelping($0) } }
     private var shared: [JointPage] {
         guard Together.shared.isAvailable else { return [] }
         return isOnly ? Together.shared.pages : Together.shared.pages(in: area)
@@ -54,7 +62,9 @@ struct AreaView: View {
     private var yours: [Note] { notes.filter { !$0.yours.isEmpty && $0.areas.contains(area) } }
     private var resting: [Note] { notes.filter { $0.isResting && isHere($0) } }
     private var kept: [WorkbookPage] { pages.filter { $0.keptAt != nil && $0.activity.area == area } }
-    private var hasPast: Bool { !milestones.isEmpty || !yours.isEmpty || !kept.isEmpty || !touched.isEmpty || !resting.isEmpty }
+    /// What helps with the season is shown there.
+    private var keptHere: [WorkbookPage] { kept.filter { !isHelping($0) } }
+    private var hasPast: Bool { !milestones.isEmpty || !yours.isEmpty || !keptHere.isEmpty || !touched.isEmpty || !resting.isEmpty }
 
     var body: some View {
         ScrollView {
@@ -74,6 +84,7 @@ struct AreaView: View {
                 }
                 // The whole of Life is here, so the season is too.
                 if isOnly { SeasonHome() }
+                if let leaning { thisSeason(leaning) }
                 current
                 if !ideas.isEmpty { activities }
                 if hasPast { soFar }
@@ -135,17 +146,18 @@ struct AreaView: View {
 
     // MARK: Under way
 
+    private var isResting: Bool { !isOnly && season?.resting.contains(area) == true }
     private var hasCurrent: Bool {
-        (!isOnly && (season?.areas.contains(area) == true || season?.resting.contains(area) == true)) || !underway.isEmpty || !shared.isEmpty || !begun.isEmpty
+        isResting || !underway.isEmpty || !shared.isEmpty || !begun.isEmpty
     }
 
-    /// The commitment, their pages, the ones they share and any activity
+    /// Their pages, the ones they share and any activity
     /// they've begun, all in one place.
     @ViewBuilder
     private var current: some View {
         if hasCurrent || Together.shared.isAvailable {
-            section("Under way") {
-                if let season, !isOnly { thisSeason(season) }
+            section(helping.isEmpty && helpingPages.isEmpty ? "Under way" : "Also under way") {
+                if let season, isResting { resting(season) }
                 ForEach(underway) { note in
                     NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }.buttonStyle(.plain)
                 }
@@ -158,7 +170,7 @@ struct AreaView: View {
                         .accessibilityHint("Pick it up again")
                 }
                 if !hasCurrent {
-                    Text("Nothing yet. Say what's on your mind on Today, or try something below.")
+                    Text(leaning == nil ? "Nothing yet. Say what's on your mind on Today, or try something below." : "Nothing else yet.")
                         .font(.lfBody)
                         .foregroundStyle(.secondary)
                         .lineSpacing(3)
@@ -178,7 +190,7 @@ struct AreaView: View {
             Text("So far").font(.lfTitle3.weight(.bold)).accessibilityAddTraits(.isHeader)
             if !milestones.isEmpty { marked }
             if !yours.isEmpty { YoursNow(notes: yours, opens: true) }
-            if !kept.isEmpty { made }
+            if !keptHere.isEmpty { made }
             if !touched.isEmpty { lately }
             if !resting.isEmpty { pages("Resting", resting) }
         }
@@ -198,26 +210,32 @@ struct AreaView: View {
             .modifier(SoftFill())
     }
 
-    /// Nothing for an area that's neither chosen nor resting.
-    @ViewBuilder
+    // MARK: This season
+
+    /// Where the season is heading, and what helps from this part.
     private func thisSeason(_ season: Season) -> some View {
-        if season.areas.contains(area) {
-            Group {
-                if let promise {
-                    NavigationLink(value: LifeStop.log(.note(promise))) { seasonCard(season, step: promise.step) }
-                } else {
-                    NavigationLink(value: LifeStop.season(nil)) { seasonCard(season, step: "") }
+        section("This season") {
+            NavigationLink(value: LifeStop.season(nil)) { seasonCard(season, step: promise?.step ?? "") }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens your season")
+            if !helping.isEmpty || !helpingPages.isEmpty {
+                Text("What helps from here").eyebrow().padding(.top, 10)
+                ForEach(helping) { note in
+                    NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }.buttonStyle(.plain)
                 }
+                ForEach(helpingPages) { HelpingPage(page: $0) }
             }
-            .buttonStyle(.plain)
-        } else if season.resting.contains(area) {
-            Text("Resting this season, because you chose to let it.").font(.lfBody)
-            Button("Stop resting it") {
-                season.resting.removeAll { $0 == area }
-                try? context.save()
-            }
-            .buttonStyle(OutlineButtonStyle(isSmall: true))
         }
+    }
+
+    @ViewBuilder
+    private func resting(_ season: Season) -> some View {
+        Text("Resting this season, because you chose to let it.").font(.lfBody)
+        Button("Stop resting it") {
+            season.resting.removeAll { $0 == area }
+            try? context.save()
+        }
+        .buttonStyle(OutlineButtonStyle(isSmall: true))
     }
 
     /// A short list. The petal doesn't fill by itself, because how close this
@@ -234,14 +252,17 @@ struct AreaView: View {
     }
 
     private func seasonCard(_ season: Season, step: String) -> some View {
-        HStack(spacing: 14) {
+        let ahead = season.lookingOutFor
+        return HStack(alignment: .top, spacing: 14) {
+            if !ahead.isEmpty { MilestoneMark(areas: [area], isAhead: true) }
             VStack(alignment: .leading, spacing: 4) {
-                Text(season.commitment.isEmpty ? season.title : season.commitment)
-                    .font(.lfTitle3)
-                    .lineSpacing(3)
-                Text(season.commitment.isEmpty ? season.span : "This season's commitment")
-                    .font(.lfCallout)
-                    .foregroundStyle(.secondary)
+                Text("\(season.title). \(season.span)").font(.lfCallout).foregroundStyle(.secondary)
+                if !ahead.isEmpty {
+                    Text(ahead).font(.lfTitle3.weight(.bold)).lineSpacing(3)
+                    if !season.commitment.isEmpty { Text(season.commitment).font(.lfBody).lineSpacing(3) }
+                } else if !season.commitment.isEmpty {
+                    Text(season.commitment).font(.lfTitle3).lineSpacing(3)
+                }
                 if !step.isEmpty { Text("Next: \(step)").font(.lfCallout).foregroundStyle(.secondary) }
             }
             .multilineTextAlignment(.leading)
@@ -286,7 +307,7 @@ struct AreaView: View {
 
     private var made: some View {
         group("Pages you've made") {
-            ForEach(kept) { page in
+            ForEach(keptHere) { page in
                 NavigationLink(value: LifeStop.page(page)) { PageCard(page: page) }
                     .buttonStyle(.plain)
             }

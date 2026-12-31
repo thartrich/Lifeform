@@ -19,6 +19,7 @@ extension Note {
         milestoneOn = nil
         milestoneOf = ""
         madePossible = ""
+        milestoneSeason = ""
     }
 }
 
@@ -50,6 +51,12 @@ struct MilestoneDraft: Equatable {
         pageKey = page.key
         isTheOne = happened
         areas = page.areas
+    }
+
+    /// A season's, now that it's here.
+    init(season: Season) {
+        words = season.lookingOutFor
+        areas = season.areas
     }
 
     /// One that's already marked.
@@ -105,7 +112,7 @@ struct MilestoneDraft: Equatable {
 /// became theirs. It never says what didn't happen.
 enum SeasonStory {
     static func milestones(of season: Season, in notes: [Note], calendar: Calendar = .current) -> [Note] {
-        notes.filter { $0.isMilestone && holds($0.day, season, calendar) }.sorted { $0.day > $1.day }
+        notes.filter { $0.isMilestone && (holds($0.day, season, calendar) || $0.isMilestone(of: season)) }.sorted { $0.day > $1.day }
     }
 
     static func yours(of season: Season, in notes: [Note], calendar: Calendar = .current) -> [Habit] {

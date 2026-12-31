@@ -51,6 +51,10 @@ final class Note {
     var madePossible: String = ""
     /// The moment this page is looking out for, named ahead.
     var lookingOutFor: String = ""
+    /// The season this milestone was ahead for, and the seasons this page
+    /// helps with. See Season/SeasonHelp.swift.
+    var milestoneSeason: String = ""
+    var helpsRaw: String = ""
 
     /// What was said last when they passed on a next step here, so the same one
     /// isn't offered again. See Growing/NextStep.swift.

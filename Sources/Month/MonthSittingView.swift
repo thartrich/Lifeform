@@ -183,6 +183,7 @@ private struct MonthSeasonView: View {
         MonthScreen {
             Text(season.title).eyebrow()
             Text("“\(season.commitment)”").font(.lfTitle).lineSpacing(4)
+            if !season.lookingOutFor.isEmpty { Quoted(words: season.lookingOutFor, note: "Milestone ahead") }
             if !season.smallest.isEmpty { Quoted(words: season.smallest, note: "Still counts") }
             Text("Is this still what you're committed to?").font(.lfTitle3).lineSpacing(3)
         } top: {

@@ -229,6 +229,7 @@ struct WorkbookPageView: View {
 
     @Environment(\.modelContext) private var context
     @Query private var notes: [Note]
+    @Query private var seasons: [Season]
     @AppStorage(SettingsKey.nextIntention) private var nextIntention = ""
     @State private var opened: ActivityStart?
 
@@ -266,6 +267,7 @@ struct WorkbookPageView: View {
                         }
                     }
                 }
+                if let season = seasons.first(where: { $0.endedAt == nil }) { HelpsSwitch(season: season, helper: page) }
                 Button("Edit") { opened = ActivityStart(activity: page.activity, page: page) }
                     .buttonStyle(.outline)
             }
