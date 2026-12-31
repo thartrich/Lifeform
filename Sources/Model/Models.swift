@@ -153,6 +153,29 @@ final class WorkbookPage {
     }
 }
 
+/// The owner's side of a joint page: what only they see. It sits in the
+/// private store and knows the joint page by its key.
+@Model
+final class JointSide {
+    var pageKey: String = ""
+    /// Which part of the owner's life it is. Someone else's may differ.
+    var areas: [String] = []
+    /// The day Today brings it back.
+    var askAt: Date?
+    var passes: Int = 0
+    var restingSince: Date?
+    /// The owner's own unfinished answer, if they left partway.
+    var draft: String = ""
+
+    init(pageKey: String) { self.pageKey = pageKey }
+
+    /// Not today, so tomorrow at the earliest.
+    func pass(_ now: Date = Date(), calendar: Calendar = .current) {
+        passes += 1
+        askAt = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+    }
+}
+
 /// A commitment that took a new form, with the person's reason.
 struct FormChange: Codable, Hashable {
     var date: Date

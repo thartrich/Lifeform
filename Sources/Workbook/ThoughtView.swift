@@ -17,6 +17,7 @@ struct ThoughtView: View {
     @State private var showsCare = false
     @State private var isFinishing = false
     @State private var removing: Said?
+    @State private var designing = false
 
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     /// The open season, when this is its commitment.
@@ -64,6 +65,7 @@ struct ThoughtView: View {
         .sheet(isPresented: $isChanging) { if let promise { FormChangeView(season: promise) } }
         .sheet(item: $opened) { ActivityView(start: $0) }
         .sheet(isPresented: $isFinishing) { FinishView(note: note) }
+        .modifier(DesignTogether(isPresented: $designing, areas: note.areas, offered: note.text))
         .confirmationDialog("Remove this answer?", isPresented: isRemoving, titleVisibility: .visible, presenting: removing) { answer in
             Button("Remove", role: .destructive) { remove(answer) }
         } message: { _ in
@@ -253,6 +255,9 @@ struct ThoughtView: View {
                     activityMenu
                     if promise == nil {
                         row("Make it this season's commitment", "Filled in from what you've said") { isPromising = true }
+                    }
+                    if Together.shared.isAvailable {
+                        row("Design it with someone", "A new page. Nothing you've said here comes along") { designing = true }
                     }
                     row("Let it rest", "It stays here, and Today won't bring it up") {
                         note.restingSince = Date()

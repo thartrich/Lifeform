@@ -133,11 +133,12 @@ extension ScreenBars where Action == EmptyView {
 
 /// Save, wherever a screen puts it.
 struct SaveButton: View {
+    var title = "Save"
     let canSave: Bool
     let action: () -> Void
 
     var body: some View {
-        Button("Save", action: action)
+        Button(title, action: action)
             .keyboardShortcut(.defaultAction)
             .disabled(!canSave)
     }

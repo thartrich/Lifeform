@@ -110,6 +110,16 @@ final class AppState {
         lifePath.append(.log(.note(note)))
     }
 
+    func openPage(key: String) {
+        let notes = (try? Reminders.shared.container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
+        if let note = notes.first(where: { $0.key == key }) { openPage(note) }
+    }
+
+    func openJoint(_ page: JointPage) {
+        openLife(Together.shared.areas(of: page).first)
+        lifePath.append(.joint(page.key))
+    }
+
     func openWorkbook(_ area: String?) {
         workbookArea = area
         section = .workbook
@@ -239,7 +249,23 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         await task.value
     }
 
+    /// While someone else has a turn, nothing private may arrive on screen.
+    /// What was planned is taken back, and planned again afterwards.
+    private var isHeld: Bool { Together.shared.sitting != nil }
+
+    func hold() {
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+        // Again after any planning that's already on its way.
+        Task { await reschedule() }
+    }
+
     private func plan() async {
+        guard !isHeld else {
+            center.removeAllPendingNotificationRequests()
+            center.removeAllDeliveredNotifications()
+            return
+        }
         let kinds: [ReminderPlan.Kind] = [.set, .carry, .close, .quiet]
         let pending = await center.pendingNotificationRequests().map(\.identifier)
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { id in
@@ -249,6 +275,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let regular = plan.regular
         let carried = carriedPages(in: regular)
         for (index, note) in (regular + [plan.quiet].compactMap { $0 }).enumerated() where note.date > Date() {
+            guard !isHeld else { return }
             let page = carried[index]
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: note.date)
             let request = UNNotificationRequest(identifier: (page == nil ? note.kind.rawValue + "-" : Self.pagePrefix) + Self.dayKey(note.date),
@@ -262,35 +289,51 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     private static let pagePrefix = "page-"
 
-    /// Pages with a day to be asked about, soonest first.
-    private var waitingPages: [Note] {
-        let all = (try? container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
-        return all.filter { $0.isUnderway && $0.passes < 3 && $0.askAt != nil && !$0.key.isEmpty && !Care.isNeeded(for: $0.step) }
-            .sorted { ($0.askAt ?? .distantFuture) < ($1.askAt ?? .distantFuture) }
+    /// Something with a day to be asked about, private or joint.
+    private struct Waiting {
+        let key: String
+        let day: Date
+        let step: String
+        let question: String
+        /// nil for a joint page, which waits on Today for everyone to be there.
+        var note: Note?
+
+        var id: String { "\(key) \(Int(day.timeIntervalSince1970))" }
     }
 
-    private static func tellID(_ note: Note) -> String { "\(note.key) \(Int(note.askAt?.timeIntervalSince1970 ?? 0))" }
+    /// Soonest first. A joint page lends only the step they chose together.
+    private var waitingPages: [Waiting] {
+        let all = (try? container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
+        let mine = all.compactMap { note -> Waiting? in
+            guard note.isUnderway, note.passes < 3, !note.key.isEmpty, let day = note.askAt else { return nil }
+            return Waiting(key: note.key, day: day, step: note.step.trimmed, question: Ask.how.questions[0], note: note)
+        }
+        let joint = Together.shared.waitingSteps.map {
+            Waiting(key: $0.page.key, day: $0.day, step: $0.step.trimmed, question: "Pick it up when you're together.")
+        }
+        return (mine + joint).filter { !Care.isNeeded(for: $0.step) }.sorted { $0.day < $1.day }
+    }
 
     /// The page each planned note carries instead of its usual words, by its
     /// place in the plan.
-    private func carriedPages(in notes: [ReminderPlan.Note]) -> [Int: Note] {
+    private func carriedPages(in notes: [ReminderPlan.Note]) -> [Int: Waiting] {
         let pages = waitingPages
         let told = defaults.dictionary(forKey: SettingsKey.toldPages) as? [String: Date] ?? [:]
-        let plan = PagePlan.carry(pages.compactMap { page in page.askAt.map { PagePlan.Page(id: Self.tellID(page), day: $0) } },
+        let plan = PagePlan.carry(pages.map { PagePlan.Page(id: $0.id, day: $0.day) },
                                   in: notes, told: told)
         // Only what's still waiting is remembered.
-        var next = told.filter { entry in entry.value <= Date() && pages.contains { Self.tellID($0) == entry.key } }
+        var next = told.filter { entry in entry.value <= Date() && pages.contains { $0.id == entry.key } }
         for (index, page) in plan { next[page.id] = notes[index].date }
         defaults.set(next, forKey: SettingsKey.toldPages)
-        return plan.compactMapValues { found in pages.first { Self.tellID($0) == found.id } }
+        return plan.compactMapValues { found in pages.first { $0.id == found.id } }
     }
 
-    private func content(for page: Note) -> UNMutableNotificationContent {
+    private func content(for page: Waiting) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.sound = .default
-        if defaults.bool(forKey: SettingsKey.showsWords), !page.step.trimmed.isEmpty {
-            content.title = page.step.trimmed
-            content.body = Ask.how.questions[0]
+        if defaults.bool(forKey: SettingsKey.showsWords), !page.step.isEmpty {
+            content.title = page.step
+            content.body = page.question
         } else {
             content.title = "Lifeform"
             content.body = "Something of yours is ready to pick up."
@@ -357,7 +400,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         return content
     }
 
-    private var openSeason: Season? {
+    var openSeason: Season? {
         let newestFirst = FetchDescriptor<Season>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         return try? container?.mainContext.fetch(newestFirst).first { $0.endedAt == nil }
     }
@@ -374,7 +417,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// intention yet. After three with nothing written, it stops too.
     func startOfDayDetected() async {
         let frequency = Frequency.saved
-        guard frequency.isRegular, defaults.bool(forKey: SettingsKey.nudgeOnUnlock), !isSet,
+        guard !isHeld, frequency.isRegular, defaults.bool(forKey: SettingsKey.nudgeOnUnlock), !isSet,
               defaults.integer(forKey: SettingsKey.nudgesSinceHere) < ReminderPlan.limit,
               // Once a week or a few times a week keeps to those days here too.
               frequency == .rhythm || currentPlan.hasNote(on: Date()),
@@ -404,7 +447,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     func open(_ sheet: AppSheet) {
         // Never swap away something the person is in the middle of writing.
-        if AppState.shared.sheet == nil { AppState.shared.sheet = sheet }
+        if AppState.shared.sheet == nil, !isHeld { AppState.shared.sheet = sheet }
         showWindow()
     }
 
@@ -417,10 +460,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     /// Goes where a tapped notification points.
     private func answer(_ id: String) {
+        // One that was tapped during a turn opens the turn and nothing else.
+        guard !isHeld else { return showWindow() }
         switch id.split(separator: "-").first.map(String.init) {
         case "page":
             // Straight to the question, unless they're in the middle of something.
-            if AppState.shared.asking == nil { AppState.shared.asking = waitingPages.first { $0.isReady() }?.persistentModelID }
+            if AppState.shared.asking == nil { AppState.shared.asking = waitingPages.first { $0.day <= Date() }?.note?.persistentModelID }
             AppState.shared.section = .today
             showWindow()
         case ReminderPlan.Kind.close.rawValue:
@@ -440,7 +485,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        await MainActor.run { Reminders.shared.isHeld } ? [] : [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

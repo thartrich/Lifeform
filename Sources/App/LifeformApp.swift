@@ -20,7 +20,7 @@ struct LifeformApp: App {
             // Stored on this device. To sync iPhone and Mac later, add the iCloud
             // capability and switch this to `cloudKitDatabase: .automatic`.
             let config = ModelConfiguration(cloudKitDatabase: .none)
-            return try ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self, Note.self,
+            return try ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self, Note.self, JointSide.self,
                                       configurations: config)
         } catch {
             fatalError("Couldn't open the log: \(error)")
@@ -33,12 +33,13 @@ struct LifeformApp: App {
         Reminders.shared.container = container
         LifePlaces.shared.begin(with: container.mainContext)
         SeasonPage.connect(container.mainContext)
+        Together.shared.connect(container.mainContext)
     }
 
     var body: some Scene {
         #if os(macOS)
         Window("Lifeform", id: "main") {
-            RootView()
+            SittingGate { RootView() }
         }
         .modelContainer(container)
         .defaultSize(width: 1040, height: 790)
@@ -53,12 +54,12 @@ struct LifeformApp: App {
         }
 
         Settings {
-            SettingsView()
+            SittingGate(showsTurn: false) { SettingsView() }
                 .frame(width: 460)
         }
         #else
         WindowGroup {
-            RootView()
+            SittingGate { RootView() }
         }
         .modelContainer(container)
         #endif
@@ -333,20 +334,24 @@ struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button(Reminders.shared.isSet ? "Practice again" : Rhythm.saved.practiceTitle) {
-            openWindow(id: "main")
-            Reminders.shared.open(.practice)
-        }
-        Button(Rhythm.saved.closeTitle) {
-            openWindow(id: "main")
-            Reminders.shared.open(.close)
+        // While someone else has a turn, only the turn can be opened.
+        let isSitting = Together.shared.sitting != nil
+        if !isSitting {
+            Button(Reminders.shared.isSet ? "Practice again" : Rhythm.saved.practiceTitle) {
+                openWindow(id: "main")
+                Reminders.shared.open(.practice)
+            }
+            Button(Rhythm.saved.closeTitle) {
+                openWindow(id: "main")
+                Reminders.shared.open(.close)
+            }
         }
         Button("Open Lifeform") {
             openWindow(id: "main")
             NSApp.activate()
         }
         Divider()
-        SettingsLink { Text("Settings…") }
+        if !isSitting { SettingsLink { Text("Settings…") } }
         Button("Quit") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }

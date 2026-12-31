@@ -211,10 +211,11 @@ struct QuestionCard: View {
 /// When Today brings a step back.
 struct AskAgainPicker: View {
     @Binding var selection: AskAgain
+    var title = "Ask me about it"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Ask me about it").font(.lfCallout).foregroundStyle(.secondary)
+            Text(title).font(.lfCallout).foregroundStyle(.secondary)
             WrapLayout(spacing: 8) {
                 ForEach(AskAgain.allCases) { choice in
                     Button(choice.title) { selection = choice }

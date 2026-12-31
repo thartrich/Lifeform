@@ -148,7 +148,8 @@ struct LogItemView: View {
         switch item {
         case .entry(let entry): EntryDetailView(entry: entry)
         case .note(let note):
-            if note.isPage { ThoughtView(note: note) } else { NoteView(note: note) }
+            if Together.shared.page(note.jointKey) != nil { JointPageView(pageKey: note.jointKey) }
+            else if note.isPage { ThoughtView(note: note) } else { NoteView(note: note) }
         }
     }
 }
@@ -157,6 +158,7 @@ struct NoteRow: View {
     let note: Note
 
     private var kind: String {
+        if !note.jointKey.isEmpty { return ", together" }
         if note.isUnderway { return ", under way" }
         if note.isPage { return note.isResting ? ", resting" : ", finished" }
         return ", note"

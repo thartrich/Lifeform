@@ -40,6 +40,10 @@ final class Note {
     /// Apple Intelligence read it as a feeling, so the questions start there.
     var opensWithFeeling: Bool = false
 
+    /// A line of the Log saying they sat down with a joint page that day.
+    /// Nothing anyone said there is copied here.
+    var jointKey: String = ""
+
     init(_ text: String, createdAt: Date = Date()) {
         self.text = text
         self.createdAt = createdAt

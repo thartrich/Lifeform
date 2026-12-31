@@ -24,6 +24,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.lifestyle
+        NSFaceIDUsageDescription: Lifeform opens the rest of your journal after someone else has had a turn.
         NSMicrophoneUsageDescription: Lifeform listens while you dictate your morning answers.
         NSSpeechRecognitionUsageDescription: Your answers are transcribed on this device so you can speak instead of type.
         UILaunchScreen: {}

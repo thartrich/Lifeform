@@ -106,6 +106,12 @@ struct PromiseView: View {
             promised = draft.makeSeason()
             context.insert(promised)
         }
+        // One that started from a joint page isn't kept until now.
+        if note.modelContext == nil {
+            note.text = draft.commitment.trimmed
+            note.isFromSeason = true
+            context.insert(note)
+        }
         note.keepGoing()
         promised.pageKey = note.key
         promised.pageFrom = Date()

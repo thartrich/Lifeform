@@ -29,6 +29,8 @@ enum LifeStop: Hashable {
     case area(String)
     case log(LogItem)
     case page(WorkbookPage)
+    /// By its key, since joint pages have a store of their own.
+    case joint(String)
 }
 
 struct LifeStopView: View {
@@ -39,6 +41,7 @@ struct LifeStopView: View {
         case .area(let area): AreaView(area: area).id(area)
         case .log(let item): LogItemView(item: item)
         case .page(let page): WorkbookPageView(page: page)
+        case .joint(let key): JointPageView(pageKey: key)
         }
     }
 }
@@ -78,6 +81,7 @@ struct LifeView: View {
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
     @State private var adding = false
     @State private var newName = ""
+    @State private var designing = false
 
     /// Pages no area shows, so none can go missing.
     private var unplaced: [Note] {
@@ -118,6 +122,7 @@ struct LifeView: View {
                         }
                     }
                 }
+                if Together.shared.isAvailable { together }
                 Button("Add an area") {
                     newName = ""
                     adding = true
@@ -135,12 +140,26 @@ struct LifeView: View {
         .navigationTitle("Life")
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .modifier(DesignTogether(isPresented: $designing, areas: []))
         .alert("Add an area", isPresented: $adding) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}
             Button("Add") { _ = areas.add(newName) }
         } message: {
             Text("A part of your life, such as Home or Learning.")
+        }
+    }
+
+    /// Joint pages have a short list of their own. The petals don't change,
+    /// because how close each part feels is only the person's to say.
+    private var together: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Together").eyebrow()
+            ForEach(Together.shared.pages) { page in
+                NavigationLink(value: LifeStop.joint(page.key)) { JointRow(page: page) }
+                    .buttonStyle(.plain)
+            }
+            Button("Design something together") { designing = true }.buttonStyle(.outline)
         }
     }
 }

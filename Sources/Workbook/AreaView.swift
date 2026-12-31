@@ -20,6 +20,7 @@ struct AreaView: View {
     @State private var opened: ActivityStart?
     @State private var renaming = false
     @State private var newName = ""
+    @State private var designing = false
 
     init(area: String) {
         self.area = area
@@ -57,6 +58,7 @@ struct AreaView: View {
                 }
                 if let season { thisSeason(season) }
                 if !underway.isEmpty { pages("Under way", underway) }
+                if Together.shared.isAvailable { together }
                 if !touched.isEmpty { lately }
                 if !resting.isEmpty { pages("Resting", resting) }
                 if !kept.isEmpty { workbook }
@@ -88,6 +90,7 @@ struct AreaView: View {
             Text("Everything you've kept for it stays with it.")
         }
         .sheet(item: $opened) { ActivityView(start: $0) }
+        .modifier(DesignTogether(isPresented: $designing, areas: [area]))
     }
 
     private var line: some View {
@@ -157,6 +160,17 @@ struct AreaView: View {
                 NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }
                     .buttonStyle(.plain)
             }
+        }
+    }
+
+    /// Someone joins one page here, never the area itself.
+    private var together: some View {
+        section("Together") {
+            ForEach(Together.shared.pages(in: area)) { page in
+                NavigationLink(value: LifeStop.joint(page.key)) { JointRow(page: page) }
+                    .buttonStyle(.plain)
+            }
+            Button("Design something together") { designing = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
 

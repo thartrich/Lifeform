@@ -399,14 +399,16 @@ struct ValuesEditor: View {
 /// A small sheet with Cancel and Save.
 struct EditorSheet<Content: View>: View {
     let title: String
+    let saveTitle: String
     let canSave: Bool
     let save: () -> Void
     @ViewBuilder let content: Content
 
     @Environment(\.dismiss) private var dismiss
 
-    init(title: String, canSave: Bool, save: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+    init(title: String, saveTitle: String = "Save", canSave: Bool, save: @escaping () -> Void, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.saveTitle = saveTitle
         self.canSave = canSave
         self.save = save
         self.content = content()
@@ -417,7 +419,7 @@ struct EditorSheet<Content: View>: View {
             content.column()
         }
         .modifier(ScreenBars(title) {
-            SaveButton(canSave: canSave) {
+            SaveButton(title: saveTitle, canSave: canSave) {
                 save()
                 dismiss()
             }

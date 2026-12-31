@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 enum PreviewData {
     static let container: ModelContainer = {
-        let container = try! ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self, Note.self,
+        let container = try! ModelContainer(for: Entry.self, PeriodReflection.self, Season.self, WorkbookPage.self, Note.self, JointSide.self,
                                             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let samples: [String: [String]] = [
             "clarity": ["I want to arrive at the studio with nothing borrowed. Just my own eye on the work.",

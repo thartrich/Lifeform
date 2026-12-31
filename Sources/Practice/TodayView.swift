@@ -56,6 +56,8 @@ struct TodayView: View {
     private var ready: Note? {
         notes.filter { $0.isReady() }.min { ($0.askAt ?? .distantFuture) < ($1.askAt ?? .distantFuture) }
     }
+    /// A joint page whose day has come.
+    private var joint: JointPage? { Together.shared.ready() }
     private var places: [Place] {
         let canChange = !(season?.commitment.trimmed ?? "").isEmpty
         return Place.allCases.filter { $0 != .form || canChange }
@@ -71,7 +73,9 @@ struct TodayView: View {
                     // One thing at a time: the rest waits while a thought is open.
                     if waiting == nil, asking == nil {
                         practice.simultaneousGesture(leave)
-                        if let ready { pickUp(ready) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
+                        if let joint, ready == nil || (Together.shared.side(of: joint)?.askAt ?? .distantFuture) < (ready?.askAt ?? .distantFuture) {
+                            JointPickUpCard(page: joint)
+                        } else if let ready { pickUp(ready) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
                     }
                 }
                 .frame(maxWidth: 620)
