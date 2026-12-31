@@ -14,7 +14,7 @@ extension Activity {
         workAnyway, whatRefillsMe, theLastTime, whoItReaches, usedToLove,
         mineToMove, aClearing,
         ifOneGrows, partsOfMyJob, promisesToMyself, myPeople, bothersMeEnough, weekendByHand,
-        whatItTaughtMe, aSmallTry,
+        whatItTaughtMe, aSmallTry, howIWantToFeel,
     ]
 
     static let retired: [Activity] = []
@@ -248,6 +248,23 @@ extension Activity {
                       "Smaller. No money needed", "Small enough for one afternoon"],
         steps: [ActivityStep(id: "find out", label: "What it's for", writing: "What would you find out by trying it?")],
         smallTryQuestion: "When will you do it, and with whom?")
+
+    static let howIWantToFeel = Activity(
+        id: "howIWantToFeel",
+        title: "How I want to feel",
+        summary: "Put a feeling into words you could look back on.",
+        goodFor: "A season that hasn't got a milestone yet.",
+        whatYouDo: "Write how you'd like to feel, one feeling on each card. Sort them by how often you feel that way now.",
+        whatYouLeaveWith: "One line in your own words to head for this season.",
+        symbol: "figure.mind.and.body",
+        need: .choose, home: .any,
+        board: .piles(["Already", "Now and then", "Not yet"]),
+        boardQuestion: "How often do you feel each one?",
+        cardPrompts: ["How you'd like to feel getting up", "How you'd like to feel after a long day", "One you'd keep if nobody could see it"],
+        steps: [ActivityStep(id: "feeling", label: "The one to head for", choosing: "Which would you most like more of?"),
+                ActivityStep(id: "milestone", label: "In your own words",
+                             writing: "If you felt this way by the end of the season, how would you say it?")],
+        smallTryQuestion: "What's one thing this week that would feel a little like that?")
 
     // MARK: More for one part of life
 

@@ -67,6 +67,8 @@ struct ActivityView: View {
     /// The page the small thing was given.
     @State private var began: Note?
     @State private var dictation = Dictation()
+    /// Lines they wrote before that could start this one. nil until it has looked.
+    @State private var broughtBack: [OwnWords.Line]?
 
     private var areaName: String { activity.area.map { AreaStore.shared.name(of: $0) } ?? "" }
 
@@ -133,6 +135,7 @@ struct ActivityView: View {
         .tint(Theme.tealLabel)
         .animation(.easeInOut(duration: 0.35), value: stage)
         .onAppear(perform: open)
+        .task(id: stage) { await bringBack() }
         .onChange(of: items) { write() }
         .onChange(of: answers) { write() }
         .onChange(of: smallTry) { write() }
@@ -286,6 +289,7 @@ struct ActivityView: View {
                 AnswerField(text: text(of: step.id), dictation: dictation)
                 if let before = lastTime?.answers.first(where: { $0.id == step.id }) { saidBefore(before.text) }
             }
+            if step.id == "milestone" { milestone(text(of: step.id).wrappedValue) }
             if step.id == "hard day" { motive(text(of: step.choiceID).wrappedValue) }
         }
     }
@@ -300,6 +304,23 @@ struct ActivityView: View {
                 said(season.motive, note: "Your season shows this now")
                 Button(season.motive.trimmed.isEmpty ? "Show it with my season" : "Show my choice instead") {
                     season.motive = reason
+                    try? context.save()
+                }
+                .buttonStyle(.outline)
+            }
+        }
+    }
+
+    /// Their words can become what the season is heading for. Only if they say so.
+    @ViewBuilder
+    private func milestone(_ words: String) -> some View {
+        if let season, !words.trimmed.isEmpty {
+            if season.lookingOutFor == words.trimmed {
+                Text("This is your season's milestone.").font(.lfCallout).foregroundStyle(.secondary)
+            } else {
+                said(season.lookingOutFor, note: "Your season's milestone now")
+                Button(season.lookingOutFor.trimmed.isEmpty ? "Make it my season's milestone" : "Use these words instead") {
+                    season.lookingOutFor = words.trimmed
                     try? context.save()
                 }
                 .buttonStyle(.outline)
@@ -377,6 +398,14 @@ struct ActivityView: View {
         case .none, .areas:
             EmptyView()
         }
+        let lines = Assist.shared.isOn ? (broughtBack ?? []).filter { !isOnBoard($0.words) } : []
+        if !lines.isEmpty {
+            offer("A few things you wrote") {
+                ForEach(lines) { line in
+                    StarterRow(words: line.words, when: line.date.formatted(.dateTime.month(.wide).day())) { add(line.words) }
+                }
+            }
+        }
         if let again = cardsAgain {
             Button("Bring back last time's cards") { withAnimation { again.forEach { add($0) } } }
                 .buttonStyle(.outline)
@@ -417,6 +446,16 @@ struct ActivityView: View {
     private var cardsAgain: [String]? {
         guard items.isEmpty, activity.starter != .evenings, let lastTime, !lastTime.items.isEmpty else { return nil }
         return lastTime.items.map(\.text)
+    }
+
+    /// Looks once, while the board is open. Nothing shows until it has found
+    /// something, so the board never waits for it.
+    private func bringBack() async {
+        guard stage == .board, !isWritten, broughtBack == nil, page?.keptAt == nil,
+              let looksFor = OwnWords.looksFor[activity.id], Placer.unavailableReason == nil else { return }
+        let lines = OwnWords.lines(from: OwnWords.sources(entries, notes), area: activity.area ?? season?.areas.first)
+        guard let found = await Placer.ownWords(for: looksFor, from: lines), !Task.isCancelled else { return }
+        withAnimation { broughtBack = found }
     }
 
     private func isOnBoard(_ words: String) -> Bool { items.contains { $0.text == words } }

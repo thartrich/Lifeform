@@ -8,6 +8,17 @@ enum Placer {
     /// nil when Apple Intelligence is ready. Otherwise the plain reason, in
     /// words that say what still works.
     static var unavailableReason: String? {
+        Assist.shared.isOn ? deviceReason : "Apple Intelligence is off in Lifeform's settings, so you choose where your words go."
+    }
+
+    /// False only on a device that can't run it at all.
+    static var canEverRun: Bool {
+        if case .unavailable(.deviceNotEligible) = SystemLanguageModel.default.availability { return false }
+        return true
+    }
+
+    /// The same, whatever they chose in Lifeform's own settings.
+    static var deviceReason: String? {
         let model = SystemLanguageModel.default
         switch model.availability {
         case .available:
@@ -24,7 +35,9 @@ enum Placer {
         }
     }
 
+    /// Off for the whole device, while Lifeform is still set to use it.
     static var isOff: Bool {
+        guard Assist.shared.isOn else { return false }
         if case .unavailable(.appleIntelligenceNotEnabled) = SystemLanguageModel.default.availability { return true }
         return false
     }
@@ -161,6 +174,15 @@ enum Placer {
         return reply.map { Outing.readPicks($0, of: places.count) } ?? []
     }
 
+    /// Up to three lines of theirs that say what an activity is looking for,
+    /// exactly as written. nil when it didn't answer.
+    @MainActor
+    static func ownWords(for looksFor: String, from lines: [OwnWords.Line]) async -> [OwnWords.Line]? {
+        guard !looksFor.isEmpty, !lines.isEmpty else { return [] }
+        let reply = await quickly { try await ask(OwnWords.prompt(looksFor, lines: lines), as: OwnWords.instructions) }
+        return reply.map { OwnWords.read($0, from: lines) }
+    }
+
     /// A few seconds at most, and nil when it isn't ready.
     @MainActor
     private static func quickly(_ work: @escaping @MainActor () async throws -> String) async -> String? {
@@ -193,6 +215,8 @@ enum Placer {
     /// A new session each time, so nothing they wrote before is remembered.
     @MainActor
     private static func ask(_ question: String, as instructions: String = sorter) async throws -> String {
+        // The one door every question goes through, so off is off.
+        guard Assist.shared.isOn else { throw CancellationError() }
         let session = LanguageModelSession(model: model, instructions: instructions)
         return try await session.respond(to: question, options: GenerationOptions(temperature: 0.1)).content
     }

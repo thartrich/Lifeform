@@ -320,12 +320,28 @@ struct AreaView: View {
         let made = Activity.offered.filter { $0.area == area }
         let all = made.isEmpty ? Activity.offered.filter { $0.home == .any } : made
         let done = Set(kept.map(\.activityRaw))
+        if needsMilestone {
+            let next = all.filter { !done.contains($0.id) && $0.id != Activity.howIWantToFeel.id }
+            return Array(([.howIWantToFeel] + next).prefix(beganOpen ? 1 : 2))
+        }
         let ordered = all.filter { !done.contains($0.id) } + all.filter { done.contains($0.id) }
         return Array(ordered.prefix(beganOpen ? 1 : 2))
     }
 
+    /// The season leans on this part and isn't heading for anything yet.
+    private var needsMilestone: Bool {
+        guard let season, season.areas.contains(area), season.lookingOutFor.trimmed.isEmpty else { return false }
+        return SeasonHelp.reached(season, in: notes).isEmpty && !pages.contains { $0.activityRaw == Activity.howIWantToFeel.id && $0.startedAt >= season.startedAt }
+    }
+
     private var activities: some View {
         section(beganOpen ? "If you want help finding it" : "Something to try") {
+            if needsMilestone {
+                Text("Your season doesn't have a milestone yet. “\(Activity.howIWantToFeel.title)” can help you find one.")
+                    .font(.lfBody)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)],
                       alignment: .leading, spacing: 12) {
                 ForEach(ideas) { activity in

@@ -18,6 +18,7 @@ struct ReflectionDraft {
 enum Summarizer {
     /// nil when the model is ready, otherwise a short reason to show the person.
     static var unavailableReason: String? {
+        guard Assist.shared.isOn else { return "Apple Intelligence is off in Lifeform's settings." }
         switch SystemLanguageModel.default.availability {
         case .available:
             return nil
@@ -34,6 +35,7 @@ enum Summarizer {
 
     @MainActor
     static func reflect(on entries: [Entry], period: Period, label: String) async throws -> ReflectionDraft {
+        guard Assist.shared.isOn else { throw CancellationError() }
         let principlesText = PrincipleStore.shared.all
             .map { "\($0.number). \($0.title): \"\($0.line)\"" }
             .joined(separator: "\n")

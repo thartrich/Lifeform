@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 /// Daily, weekly and monthly view of how practice is taking shape, with an
-/// on-device Apple Intelligence reflection for each period.
+/// on-device Apple Intelligence reflection for each period, or the person's own.
 struct InsightsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Entry.date) private var allEntries: [Entry]
@@ -20,6 +20,10 @@ struct InsightsView: View {
         reflections
             .filter { $0.periodRaw == period.rawValue && $0.start == interval.start }
             .max { $0.createdAt < $1.createdAt }
+    }
+    /// What they wrote about it themselves.
+    private var own: PeriodReflection? {
+        reflections.first { $0.periodRaw == period.ownRaw && $0.start == interval.start }
     }
     private var attention: Attention {
         let kept = notes.filter { $0.keptAt != nil && !$0.isFromSeason && interval.holds($0.day) }
@@ -41,7 +45,8 @@ struct InsightsView: View {
                     .controlSize(.large)
 
                     header
-                    reflectionCard
+                    if Summarizer.unavailableReason == nil || (Assist.shared.isOn && saved != nil) { reflectionCard }
+                    if own != nil || (Summarizer.unavailableReason != nil && !entries.isEmpty) { ownReflection }
                     if !attention.isEmpty { AttentionView(attention: attention, period: period) }
                     if !entries.isEmpty {
                         if !PrincipleStore.shared.all.isEmpty { principleBalance }
@@ -83,6 +88,11 @@ struct InsightsView: View {
 
     private var practicedText: String {
         entries.isEmpty ? "Nothing written" : "\(entries.count) entr\(entries.count == 1 ? "y" : "ies")"
+    }
+
+    private var ownReflection: some View {
+        OwnReflection(period: period, start: interval.start, isCurrent: isCurrentPeriod, page: own)
+            .id(period.ownRaw + "\(interval.start.timeIntervalSince1970)")
     }
 
     @ViewBuilder

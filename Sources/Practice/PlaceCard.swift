@@ -168,7 +168,7 @@ struct PlaceCard: View {
             return
         }
         if let reason = Placer.unavailableReason {
-            reading = .none(reason)
+            reading = .none(Assist.shared.isOn ? reason : nil)
             return
         }
         reading = .reading

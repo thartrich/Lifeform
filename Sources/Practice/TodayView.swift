@@ -172,7 +172,8 @@ struct TodayView: View {
         VStack(spacing: 10) {
             TodayField(text: $text, place: $place, places: places, dictation: dictation, isTyping: $isTyping, send: send)
             Group {
-                if let reason = Placer.unavailableReason { off(reason) }
+                // Turning it off was their choice, so there's nothing to explain.
+                if Assist.shared.isOn, let reason = Placer.deviceReason { off(reason) }
             }
             .id(looks)
             if MonthStore.shared.hasLeft, kept == nil {
