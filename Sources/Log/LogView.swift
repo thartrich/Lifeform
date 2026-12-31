@@ -8,6 +8,9 @@ struct LogView: View {
     @Bindable private var state = AppState.shared
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
     @State private var letGo: LogItem?
+    #if os(iOS)
+    @State private var width: CGFloat = 0
+    #endif
 
     private var items: [LogItem] { LogItem.all(entries, notes) }
     private var hasMilestones: Bool { state.logMilestones || notes.contains(where: \.isMilestone) }
@@ -42,6 +45,9 @@ struct LogView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Paper())
             .navigationTitle("Log")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar { LookBackSwitch() }
             .navigationDestination(for: LogItem.self) { LogItemView(item: $0) }
             // A thought's page leads to its workbook pages here, too.
@@ -62,6 +68,7 @@ struct LogView: View {
                                    systemImage: "sunrise",
                                    description: Text("Your first practice, or anything you say on Today, will appear here."))
                 .containerRelativeFrame([.horizontal, .vertical])
+                .overlay(alignment: .top) { LogTitle().column() }
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdgeEffectStyle(.soft, for: .top)
@@ -72,6 +79,7 @@ struct LogView: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                LogTitle().padding(.bottom, 24)
                 if showsTabs { tabs.padding(.bottom, 20) }
                 nothingTouched
                 ForEach(shown) { item in
@@ -96,19 +104,25 @@ struct LogView: View {
     /// A list on iPhone, for swiping to delete.
     private var list: some View {
         List {
+            LogTitle()
+                .listRowInsets(insets(top: 24, bottom: 12))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             if showsTabs {
                 tabs
-                    .padding(.vertical, 6)
+                    .listRowInsets(insets(top: 12, bottom: 12))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
             if shown.isEmpty {
                 nothingTouched
+                    .listRowInsets(insets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
             ForEach(shown) { item in
                 NavigationLink(value: item) { LogRow(item: item) }
+                    .listRowInsets(insets())
                     .listRowBackground(Color.clear)
             }
             .onDelete { offsets in
@@ -118,6 +132,13 @@ struct LogView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// In line with the column the other screens share.
+    private func insets(top: CGFloat = 8, bottom: CGFloat = 8) -> EdgeInsets {
+        let side = max(24, (width - 640) / 2)
+        return EdgeInsets(top: top, leading: side, bottom: bottom, trailing: side)
     }
     #endif
 

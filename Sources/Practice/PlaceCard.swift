@@ -101,15 +101,12 @@ struct PlaceCard: View {
                     if place == option { more(option) }
                 }
             }
-            HStack(spacing: 10) {
+            StepButtons(out: "Don't keep", leave: drop) {
                 Button(keepTitle, action: keep)
                     .buttonStyle(.ink)
                     .disabled(!isReady)
+            } other: {
                 Button("Edit", action: edit).buttonStyle(.outline)
-                Spacer(minLength: 0)
-                Button("Don't keep", action: drop)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Theme.tealLabel)
             }
         }
         .padding(18)

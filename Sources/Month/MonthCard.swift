@@ -120,16 +120,14 @@ struct MonthCard: View {
     @ViewBuilder
     private func writing(_ question: String) -> some View {
         AnswerField(text: $text, dictation: dictation, compact: true)
-        WrapLayout(spacing: 10) {
+        StepButtons(out: "Not now") {
+            dictation.release()
+            text = ""
+            isWriting = false
+        } main: {
             Button("Keep it") { keep(question) }
                 .buttonStyle(InkButtonStyle(isSmall: true))
                 .disabled(text.trimmed.isEmpty)
-            Button("Not now") {
-                dictation.release()
-                text = ""
-                isWriting = false
-            }
-            .buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
 
@@ -191,16 +189,18 @@ struct MonthCard: View {
     @ViewBuilder
     private var welcomeBack: some View {
         Text("Good to see you. You were partway through \(MonthWords.title(month.part)).").font(.lfTitle3).lineSpacing(3)
-        WrapLayout(spacing: 10) {
+        StepButtons(out: "Leave the guide") {
+            store.leave()
+        } main: {
             Button("Pick it up") {
                 store.change { _ in }
                 Reminders.shared.markHere()
             }
             .buttonStyle(InkButtonStyle(isSmall: true))
+        } other: {
             if let next = month.part.next {
                 Button("Go on to \(MonthWords.title(next))") { store.goOn() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
-            Button("Leave the guide") { store.leave() }.buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
 }

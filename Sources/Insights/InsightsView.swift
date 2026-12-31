@@ -36,6 +36,7 @@ struct InsightsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    LogTitle()
                     Picker("Period", selection: $period) {
                         ForEach(Period.allCases) { Text($0.title).tag($0) }
                     }
@@ -60,7 +61,10 @@ struct InsightsView: View {
             }
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
-            .navigationTitle("Insights")
+            .navigationTitle("Log")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar { LookBackSwitch() }
             .onChange(of: period) { errorText = nil }
         }

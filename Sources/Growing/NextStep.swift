@@ -169,9 +169,8 @@ struct NextStepCard<Fields: View, Help: View>: View {
                 .accessibilityAddTraits(.isHeader)
             if !detail.isEmpty { Text(detail).font(.lfCallout).foregroundStyle(.secondary).lineSpacing(3) }
             fields
-            WrapLayout(spacing: 10) {
+            StepButtons(out: no, leave: pass) {
                 Button(yes, action: go).buttonStyle(InkButtonStyle(isSmall: true)).disabled(!canGo)
-                Button(no, action: pass).buttonStyle(OutlineButtonStyle(isSmall: true))
             }
             help
         }

@@ -144,6 +144,17 @@ struct SaveButton: View {
     }
 }
 
+/// The large title over Log. Insights is the same place seen another way, so it
+/// keeps the title and nothing moves between the two.
+struct LogTitle: View {
+    var body: some View {
+        Text("Log")
+            .font(.lfDisplay)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Moves between Log and Insights, which share one place.
 struct LookBackSwitch: ToolbarContent {
     var body: some ToolbarContent {
@@ -161,5 +172,65 @@ private struct LookBackPicker: View {
         }
         .pickerStyle(.segmented)
         .fixedSize()
+    }
+}
+
+/// The buttons under one step of something. Forward is always at the far right,
+/// with anything else to choose beside it, and the way out is plain words at the
+/// far left. When they don't fit on one line, the main button and the way out
+/// stay together at the bottom.
+struct StepButtons<Main: View, Other: View>: View {
+    private let out: String
+    private let leave: () -> Void
+    private let main: Main
+    private let other: Other
+
+    init(out: String = "", leave: @escaping () -> Void = {}, @ViewBuilder main: () -> Main, @ViewBuilder other: () -> Other) {
+        self.out = out
+        self.leave = leave
+        self.main = main()
+        self.other = other()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                wayOut
+                Spacer(minLength: 24)
+                other
+                main
+            }
+            VStack(alignment: .trailing, spacing: 12) {
+                other
+                HStack(spacing: 10) {
+                    wayOut
+                    Spacer(minLength: 24)
+                    main
+                }
+            }
+            VStack(alignment: .trailing, spacing: 12) {
+                other
+                main
+                wayOut.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private var wayOut: some View {
+        if !out.isEmpty {
+            Button(out, action: leave)
+                .font(.lfBodyMedium)
+                .buttonStyle(.borderless)
+                .foregroundStyle(Theme.tealLabel)
+                .padding(.vertical, 8)
+        }
+    }
+}
+
+extension StepButtons where Other == EmptyView {
+    init(out: String = "", leave: @escaping () -> Void = {}, @ViewBuilder main: () -> Main) {
+        self.init(out: out, leave: leave, main: main, other: { EmptyView() })
     }
 }

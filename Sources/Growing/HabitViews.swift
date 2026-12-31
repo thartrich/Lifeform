@@ -236,14 +236,15 @@ struct HabitCard: View {
             HabitHints(note: note)
             HabitFields(moment: $moment, action: $action)
             HabitSentence(moment: moment, action: action)
-            WrapLayout(spacing: 10) {
+            StepButtons(out: "Not now") {
+                done(false)
+            } main: {
                 Button("Keep it") {
                     note.beginHabit(moment: moment.trimmed, action: action.trimmed)
                     finish()
                 }
                 .buttonStyle(InkButtonStyle(isSmall: true))
                 .disabled(!isWhole)
-                Button("Not now") { done(false) }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
     }
@@ -270,7 +271,9 @@ struct HabitCard: View {
                 if note.isReady() { note.pass() }
                 finish()
             }
-            .buttonStyle(OutlineButtonStyle(isSmall: true))
+            .font(.lfBodyMedium)
+            .buttonStyle(.borderless)
+            .foregroundStyle(Theme.tealLabel)
         }
     }
 
@@ -279,7 +282,9 @@ struct HabitCard: View {
             current
             title(Habit.easierQuestion)
             AnswerField(text: $words, dictation: dictation, compact: true)
-            WrapLayout(spacing: 10) {
+            StepButtons(out: "Skip") {
+                finish()
+            } main: {
                 Button("Keep it") {
                     dictation.release()
                     note.tellWhatHelped(words.trimmed)
@@ -287,7 +292,6 @@ struct HabitCard: View {
                 }
                 .buttonStyle(InkButtonStyle(isSmall: true))
                 .disabled(words.trimmed.isEmpty)
-                Button("Skip") { finish() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
     }
@@ -319,14 +323,15 @@ struct HabitCard: View {
             case .grown, .changed: LineField(label: "What's the next size?", prompt: "Still small", text: $action)
             }
             HabitSentence(moment: moment, action: action)
-            WrapLayout(spacing: 10) {
+            StepButtons(out: "Leave it as it was") {
+                finish()
+            } main: {
                 Button("Keep it") {
                     note.reshapeHabit(moment: moment.trimmed, action: action.trimmed, as: change)
                     finish()
                 }
                 .buttonStyle(InkButtonStyle(isSmall: true))
                 .disabled(!isWhole)
-                Button("Leave it as it was") { finish() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
         #if os(iOS)
@@ -342,14 +347,16 @@ struct HabitCard: View {
                 .font(.lfBody)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)
-            WrapLayout(spacing: 10) {
+            StepButtons(out: "Keep asking") {
+                finish()
+            } main: {
                 Button("It's mine now") {
                     note.keepHabitAsMine()
                     finish()
                 }
                 .buttonStyle(InkButtonStyle(isSmall: true))
+            } other: {
                 Button("Let it grow") { step = .reshape(.grown) }.buttonStyle(OutlineButtonStyle(isSmall: true))
-                Button("Keep asking") { finish() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
     }
@@ -361,7 +368,7 @@ struct HabitCard: View {
                 .font(.lfBody)
                 .foregroundStyle(.secondary)
                 .lineSpacing(3)
-            Button("Done") { finish() }.buttonStyle(OutlineButtonStyle(isSmall: true))
+            StepButtons { Button("Done") { finish() }.buttonStyle(InkButtonStyle(isSmall: true)) }
         }
     }
 

@@ -157,9 +157,11 @@ struct NearbyView: View {
             }
         }
         quiet("Your words stay on this device. Apple Maps gets a kind of place, such as “quiet restaurant”, and the area around your town.")
-        Button("Look for places") { look() }
-            .buttonStyle(InkButtonStyle(isSmall: true))
-            .disabled(town == nil)
+        StepButtons {
+            Button("Look for places") { look() }
+                .buttonStyle(InkButtonStyle(isSmall: true))
+                .disabled(town == nil)
+        }
     }
 
     private func chip(_ title: String, _ isOn: Bool, action: @escaping () -> Void) -> some View {
@@ -251,8 +253,9 @@ struct NearbyView: View {
                 if idea.distance >= 5_000 { quiet("About \(far(idea.distance)) from the middle of \(town?.short ?? "town").") }
                 quiet("From \(idea.source). Its place card has the hours, when Apple knows them.")
             }
-            WrapLayout(spacing: 10) {
+            StepButtons {
                 Button("Choose this") { choose(idea) }.buttonStyle(InkButtonStyle(isSmall: true))
+            } other: {
                 Button("See its place card") {
                     cardID = idea.id
                     card = maps.item(for: idea)
@@ -273,13 +276,14 @@ struct NearbyView: View {
             quiet(furtherOut ? "That was \(far(Outing.Sort.furtherOut)) around \(town?.short ?? "your town"). The step is still yours to do your own way."
                   : "You could look a little further out, or stay in and call it yours.")
         }
-        WrapLayout(spacing: 10) {
+        StepButtons(out: "Leave it") {
+            dismiss()
+        } main: {
             if furtherOut {
                 Button("Try another sort") { stage = .asking }.buttonStyle(InkButtonStyle(isSmall: true))
             } else {
                 Button("Look further out") { look(furtherOut: true) }.buttonStyle(InkButtonStyle(isSmall: true))
             }
-            Button("Leave it") { dismiss() }.buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
 
@@ -289,9 +293,10 @@ struct NearbyView: View {
             title("Apple Maps can't be reached right now.")
             quiet("Lifeform can look for places once you're back online. Your step is still on the page.")
         }
-        WrapLayout(spacing: 10) {
+        StepButtons(out: "Leave it") {
+            dismiss()
+        } main: {
             Button("Try again") { look() }.buttonStyle(InkButtonStyle(isSmall: true))
-            Button("Leave it") { dismiss() }.buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
 
@@ -314,14 +319,17 @@ struct NearbyView: View {
         LineField(label: "A note for the day", prompt: "Anything you want to remember", text: $plan.note)
         if plan.inCalendar { quiet("It's in your calendar already. If you change it here, change it there too.") }
         if !trouble.isEmpty { Text(trouble).font(.lfCallout).lineSpacing(3) }
-        WrapLayout(spacing: 10) {
+        StepButtons {
             if CalendarHelper.isReady, !plan.inCalendar {
                 Button("Add to calendar") { addToCalendar() }
                     .buttonStyle(InkButtonStyle(isSmall: true))
                     .disabled(isAdding)
-                Button("I'll remember") { keep() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             } else {
                 Button("Keep this plan") { keep(inCalendar: plan.inCalendar) }.buttonStyle(InkButtonStyle(isSmall: true))
+            }
+        } other: {
+            if CalendarHelper.isReady, !plan.inCalendar {
+                Button("I'll remember") { keep() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
         quiet("Lifeform doesn't book or pay. If it needs a table, you'd call or book it.")

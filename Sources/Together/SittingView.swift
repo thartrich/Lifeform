@@ -86,12 +86,12 @@ struct SittingView: View {
 
     private var openButton: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button(backTitle, action: open).buttonStyle(.ink).disabled(isOpening)
             if DeviceLock.isSet {
                 Label("Opens with Face ID, Touch ID or the passcode for this device", systemImage: "lock")
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)
             }
+            StepButtons { Button(backTitle, action: open).buttonStyle(.ink).disabled(isOpening) }
         }
     }
 
@@ -138,15 +138,17 @@ struct SittingView: View {
                     point("You can leave any question open, or have your words taken out later. You'd ask \(owner) for that.")
                 }
                 standing(page)
-                WrapLayout(spacing: 10) {
+                StepButtons(out: "Not this time") {
+                    together.decline()
+                } main: {
                     Button("I'm in") { together.takeTurn() }.buttonStyle(.ink)
-                    Button("Not this time") { together.decline() }.buttonStyle(.outline)
                 }
             } else {
                 standing(page)
-                WrapLayout(spacing: 10) {
+                StepButtons(out: "Not today") {
+                    together.skipTurn()
+                } main: {
                     Button("Take my turn") { together.takeTurn() }.buttonStyle(.ink)
-                    Button("Not today") { together.skipTurn() }.buttonStyle(.outline)
                 }
                 if !holder.isOwner {
                     Button("Step out of this page") { together.change { $0.stage = .steppingOut } }
@@ -202,15 +204,16 @@ struct SittingView: View {
         }
         if showsCare {
             CareCard { showsCare = false }
-            WrapLayout(spacing: 10) {
+            StepButtons {
+                Button("Keep them and go on") { together.answer(sitting?.draft ?? "") }
+                    .buttonStyle(OutlineButtonStyle(isSmall: true))
+            } other: {
                 Button("Take these words out") {
                     dictation.release()
                     together.change { $0.draft = "" }
                     showsCare = false
                 }
                 .buttonStyle(OutlineButtonStyle(isSmall: true))
-                Button("Keep them and go on") { together.answer(sitting?.draft ?? "") }
-                    .buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
         AnswerField(text: draft, dictation: dictation, compact: true).id(turn)
@@ -218,10 +221,11 @@ struct SittingView: View {
             .font(.lfCallout)
             .foregroundStyle(.secondary)
         if holder.isOwner { NoPasscodeNote() }
-        WrapLayout(spacing: 10) {
+        StepButtons {
             Button(place + 1 < questions.count ? "Next" : (next.map { "Pass it to \($0.name)" } ?? "Done")) { keep() }
                 .buttonStyle(.ink)
                 .disabled((sitting?.draft ?? "").trimmed.isEmpty)
+        } other: {
             Button("Leave it open") {
                 dictation.release()
                 together.answer("")
@@ -266,7 +270,7 @@ struct SittingView: View {
         VStack(alignment: .leading, spacing: 24) {
             heading([holder], "\(holder.name) is stepping out")
             StepOutChoices(page: page, person: holder) { together.stepOutOfTurn(keepsLine: $0) }
-            Button("Never mind") { together.takeTurn() }.buttonStyle(.outline)
+            Button("Never mind") { together.takeTurn() }.font(.lfBodyMedium).buttonStyle(.borderless).foregroundStyle(Theme.tealLabel)
         }
     }
 
@@ -284,9 +288,9 @@ struct SittingView: View {
             Text("You can pass this back now.").font(.lfBody)
             openButton
         } else if let next = together.holder {
-            Button("Pass it to \(next.name)") { together.carryOn() }.buttonStyle(.ink)
+            StepButtons { Button("Pass it to \(next.name)") { together.carryOn() }.buttonStyle(.ink) }
         } else {
-            Button("See what the others said") { together.carryOn() }.buttonStyle(.ink)
+            StepButtons { Button("See what the others said") { together.carryOn() }.buttonStyle(.ink) }
         }
     }
 
@@ -298,11 +302,11 @@ struct SittingView: View {
         standing(page)
         JointAnswers(page: page, round: page.round)
         Text(JointQuestions.reading).font(.lfBody).foregroundStyle(.secondary).lineSpacing(3)
-        WrapLayout(spacing: 10) {
+        StepButtons(out: together.line(of: page) == nil ? "Leave it open" : "Leave it as it is") {
+            together.leaveOpen()
+        } main: {
             Button(together.line(of: page) == nil ? "Write a line together" : "Choose a next step, or a new line") { together.writeLine() }
                 .buttonStyle(.ink)
-            Button(together.line(of: page) == nil ? "Leave it open" : "Leave it as it is") { together.leaveOpen() }
-                .buttonStyle(.outline)
         }
     }
 
@@ -331,11 +335,12 @@ struct SittingView: View {
                 .foregroundStyle(.secondary)
         }
         AskAgainPicker(selection: $again, title: "Come back to it")
-        WrapLayout(spacing: 10) {
+        StepButtons(out: "We're not there yet") {
+            together.leaveOpen()
+        } main: {
             Button("Keep it") { together.keepLine(again: again) }
                 .buttonStyle(.ink)
                 .disabled(!together.canKeepLine)
-            Button("We're not there yet") { together.leaveOpen() }.buttonStyle(.outline)
         }
     }
 
@@ -465,7 +470,7 @@ struct StepOutChoices: View {
                     ChoiceRow(title: "It goes too", detail: "Choose this if \(person.name) isn't here to say", isOn: false) { choose(false) }
                 }
             } else {
-                Button("Step out") { choose(false) }.buttonStyle(.ink)
+                StepButtons { Button("Step out") { choose(false) }.buttonStyle(.ink) }
             }
         }
     }

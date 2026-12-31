@@ -143,12 +143,14 @@ private struct MonthStepView: View {
             EmptyView()
         } bottom: {
             if !showsCare {
-                WrapLayout(spacing: 10) {
+                StepButtons(out: "Stop here") {
+                    dismiss()
+                } main: {
                     Button("Keep this step", action: keep)
                         .buttonStyle(InkButtonStyle(isSmall: true))
                         .disabled(text.trimmed.isEmpty)
+                } other: {
                     Button("A different question") { turn += 1 }.buttonStyle(OutlineButtonStyle(isSmall: true))
-                    Button("Stop here") { dismiss() }.buttonStyle(OutlineButtonStyle(isSmall: true))
                 }
             }
         }
@@ -189,14 +191,16 @@ private struct MonthSeasonView: View {
         } top: {
             EmptyView()
         } bottom: {
-            WrapLayout(spacing: 10) {
+            StepButtons(out: "Not now") {
+                dismiss()
+            } main: {
                 Button("Yes, keep it") {
                     MonthStore.shared.change { $0.settledSeason = true }
                     dismiss()
                 }
                 .buttonStyle(InkButtonStyle(isSmall: true))
+            } other: {
                 Button("Change it") { isChanging = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
-                Button("Not now") { dismiss() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
         // Once it's changed, there's nothing left to ask here.

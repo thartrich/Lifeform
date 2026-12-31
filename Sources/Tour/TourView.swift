@@ -484,19 +484,54 @@ private struct TourPiece: View {
         }
     }
 
+    /// The ways out of a step, which the app keeps at the left in plain words.
+    private static let waysOut: Set<String> = ["Stop here", "Not now", "Not this time", "Skip", "Keep asking", "Don't keep",
+                                               "Leave it open", "Leave it as it was", "We're not there yet"]
+
+    /// As the app has them: a step's main button at the right, and a page's
+    /// own buttons in a row from the left.
+    @ViewBuilder
     private func buttons(_ main: String?, _ rest: [String]) -> some View {
-        WrapLayout(spacing: 10) {
-            if let main { Button(main, action: next).buttonStyle(InkButtonStyle(isSmall: true)) }
-            // Only drawn, so they read as part of the picture.
-            ForEach(rest, id: \.self) { words in
-                Text(words)
-                    .font(.lfBodyMedium)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+        let out = rest.first(where: Self.waysOut.contains)
+        let others = rest.filter { $0 != out }
+        if main == "Pick it up" || (main == nil && out == nil) {
+            WrapLayout(spacing: 10) {
+                if let main { Button(main, action: next).buttonStyle(InkButtonStyle(isSmall: true)) }
+                ForEach(others, id: \.self) { drawn($0) }
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    drawnWayOut(out)
+                    Spacer(minLength: 24)
+                    ForEach(others, id: \.self) { drawn($0) }
+                    if let main { Button(main, action: next).buttonStyle(InkButtonStyle(isSmall: true)) }
+                }
+                VStack(alignment: .trailing, spacing: 12) {
+                    ForEach(others, id: \.self) { drawn($0) }
+                    HStack(spacing: 10) {
+                        drawnWayOut(out)
+                        Spacer(minLength: 24)
+                        if let main { Button(main, action: next).buttonStyle(InkButtonStyle(isSmall: true)) }
+                    }
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func drawnWayOut(_ words: String?) -> some View {
+        if let words { Text(words).font(.lfBodyMedium).foregroundStyle(.secondary).padding(.vertical, 8) }
+    }
+
+    /// Only drawn, so it reads as part of the picture.
+    private func drawn(_ words: String) -> some View {
+        Text(words)
+            .font(.lfBodyMedium)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
     }
 }
 

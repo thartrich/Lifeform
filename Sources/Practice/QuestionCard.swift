@@ -84,13 +84,13 @@ struct QuestionCard: View {
 
     private var choosing: some View {
         HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text("Finding the next question").font(.lfCallout).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
             Button("Stop here") { finish() }
-                .font(.lfCallout)
+                .font(.lfBodyMedium)
                 .buttonStyle(.borderless)
                 .foregroundStyle(Theme.tealLabel)
+            Spacer(minLength: 8)
+            ProgressView().controlSize(.small)
+            Text("Finding the next question").font(.lfCallout).foregroundStyle(.secondary)
         }
     }
 
@@ -216,12 +216,13 @@ struct QuestionCard: View {
     }
 
     private var buttons: some View {
-        WrapLayout(spacing: 10) {
+        StepButtons(out: said.isEmpty ? "Not now" : "Stop here") {
+            finish()
+        } main: {
             Button(ask.isStep ? "Keep this step" : "Next", action: next)
                 .buttonStyle(InkButtonStyle(isSmall: true))
+        } other: {
             Button("A different question") { turn += 1 }
-                .buttonStyle(OutlineButtonStyle(isSmall: true))
-            Button(said.isEmpty ? "Not now" : "Stop here") { finish() }
                 .buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
