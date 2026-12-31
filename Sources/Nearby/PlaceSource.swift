@@ -84,8 +84,8 @@ final class AppleMaps: PlaceSource {
     }
 
     private static let neverOutings: [MKPointOfInterestCategory] = [
-        .airport, .airportTerminal, .animalService, .atm, .automotiveDealership, .automotiveRepair, .bank, .carRental, .evCharger, .fireStation,
-        .gasStation, .hospital, .hotel, .laundry, .mailbox, .parking, .pharmacy, .police, .postOffice, .publicTransport, .restArea, .restroom, .school,
+        .airport, .animalService, .atm, .automotiveRepair, .bank, .carRental, .evCharger, .fireStation,
+        .gasStation, .hospital, .hotel, .laundry, .mailbox, .parking, .pharmacy, .police, .postOffice, .publicTransport, .restroom, .school,
     ]
 
     private static func kind(_ category: MKPointOfInterestCategory?) -> String {
@@ -109,8 +109,6 @@ final class AppleMaps: PlaceSource {
         case .beach: "Beach"
         case .marina: "Marina"
         case .hiking: "Hiking"
-        case .scenicView: "Scenic view"
-        case .picnicArea: "Picnic area"
         case .swimming: "Swimming"
         case .castle: "Castle"
         case .landmark: "Landmark"

@@ -367,10 +367,10 @@ struct PlaceCard: View {
         LifeLines.shared.set(words, for: area)
         let bringBack = takeAway()
         Reminders.shared.markHere()
-        kept(Kept(message: "Now your line for \(AreaStore.shared.name(of: area)).") {
+        kept(Kept(message: "Now your line for \(AreaStore.shared.name(of: area)).", undo: {
             LifeLines.shared.set(before, for: area)
             bringBack()
-        })
+        }))
     }
 
     private func drop() {
