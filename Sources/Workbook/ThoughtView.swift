@@ -26,6 +26,7 @@ struct ThoughtView: View {
     /// Marked just now, to open once the sheet has closed.
     @State private var marked: Note?
     @State private var showsMore = false
+    @State private var looking: NearbyStart?
 
     private enum Marking: String, Identifiable {
         case new, happened
@@ -69,6 +70,9 @@ struct ThoughtView: View {
                     if let offer { nextStep(offer) }
                     if let habit = note.habit { GrowingHabit(note: note, habit: habit, other: other) { isShaping = true } }
                     if note.isUnderway, !isHabit(offer) { step }
+                    if note.isUnderway, let plan = note.plan, plan.isAhead() {
+                        PlanCard(plan: plan) { looking = .change(plan) } letGo: { letGo() }
+                    }
                 }
                 if !note.lookingOutFor.isEmpty {
                     LookingOutFor(note: note) { marking = .happened } change: { isNaming = true }
@@ -100,6 +104,7 @@ struct ThoughtView: View {
             marked = nil
         }) { MarkMilestoneView(page: note, happened: $0 == .happened) { marked = $0 } }
         .sheet(isPresented: $isNaming) { NameAheadView(note: note) }
+        .sheet(item: $looking) { NearbyView(note: note, start: $0) }
         .sheet(isPresented: $isShaping) { HabitEditView(note: note) }
         .sheet(isPresented: $isFinishing) { FinishView(note: note) }
         .modifier(DesignTogether(isPresented: $designing, areas: note.areas, offered: note.text))
@@ -175,11 +180,41 @@ struct ThoughtView: View {
                         }
                     }
                 }
+                if !showsCare, let outing = note.outing { nearby(outing) }
             }
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(SoftFill())
         }
+    }
+
+    /// One line, for a step that's about going somewhere.
+    private func nearby(_ outing: Outing) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Rectangle().fill(Theme.line).frame(height: 1)
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Button("Lifeform can look for a few places") { looking = .look(outing) }
+                    .foregroundStyle(Theme.tealLabel)
+                Spacer(minLength: 0)
+                Button("Not now") {
+                    withAnimation { note.nearbyPassed = note.step }
+                    try? context.save()
+                }
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .font(.lfCallout)
+        }
+    }
+
+    /// The step stays, and asks again in a week.
+    private func letGo() {
+        withAnimation {
+            note.plan = nil
+            note.askAt = AskAgain.week.date()
+        }
+        try? context.save()
+        Task { await Reminders.shared.reschedule() }
     }
 
     private var waiting: String {
@@ -315,6 +350,7 @@ struct ThoughtView: View {
         if answer.ask.isStep, note.step == answer.text {
             note.step = note.said.last { $0.ask.isStep }?.text ?? ""
             if note.step.isEmpty { note.askAt = nil }
+            note.plan = nil
         }
         try? context.save()
     }

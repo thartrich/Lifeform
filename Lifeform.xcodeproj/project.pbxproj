@@ -191,7 +191,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Lifeform;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Lifeform adds a plan to your calendar when you ask it to.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Lifeform opens the rest of your journal after someone else has had a turn.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Lifeform uses your approximate location once, to find the town near you.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lifeform uses your approximate location once, to find the town near you.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Lifeform listens while you dictate your morning answers.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Your answers are transcribed on this device so you can speak instead of type.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -233,7 +236,10 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Lifeform;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription = "Lifeform adds a plan to your calendar when you ask it to.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Lifeform opens the rest of your journal after someone else has had a turn.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Lifeform uses your approximate location once, to find the town near you.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lifeform uses your approximate location once, to find the town near you.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Lifeform listens while you dictate your morning answers.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Your answers are transcribed on this device so you can speak instead of type.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;

@@ -83,6 +83,9 @@ struct ProfileView: View {
                 words("Who I am", profile.about)
                 words("What a full life looks like to me", profile.fullLife)
                 words("What I value", values)
+                if let town = profile.town {
+                    section("Town near me") { Text(town.name).font(.lfBody) }
+                }
                 principles
                 if let season {
                     section("This season") {
@@ -115,7 +118,7 @@ struct ProfileView: View {
                 dismiss()
             }
         } message: {
-            Text("Your name, photo and the words about you will be gone. Your values, principles, areas and seasons stay.")
+            Text("Your name, photo, town and the words about you will be gone. Your values, principles, areas and seasons stay.")
         }
     }
 
@@ -164,6 +167,7 @@ struct ProfileEditView: View {
                 LineField(label: "Who I am", prompt: "A sentence or two", text: $draft.about)
                 LineField(label: "What a full life looks like to me", prompt: "In your own words", text: $draft.fullLife)
                 LineField(label: "What I value", prompt: "A sentence or two", text: $values)
+                TownField(town: $draft.town)
                 Text("All of it is optional, and it's kept with the app on this device.")
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)

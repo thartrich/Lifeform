@@ -145,6 +145,36 @@ enum Placer {
         return MonthReading.read(reply, of: said, areas: areas)
     }
 
+    /// Kinds of places to look for, or none when it can't tell. The step stays
+    /// on this device, and only plain words for places are let through.
+    @MainActor
+    static func searches(for step: String, _ outing: Outing, sort: Outing.Sort) async -> [String] {
+        let reply = await quickly { try await ask(outing.searchPrompt(step, sort: sort), as: Outing.instructions) }
+        return reply.map { Outing.readSearches($0, step: step) } ?? []
+    }
+
+    /// Which of the places found fit best, by their place in the list, so it
+    /// can never add one of its own.
+    @MainActor
+    static func picks(for step: String, _ outing: Outing, sort: Outing.Sort, from places: [String]) async -> [Int] {
+        let reply = await quickly { try await ask(outing.pickPrompt(step, sort: sort, places: places), as: Outing.instructions) }
+        return reply.map { Outing.readPicks($0, of: places.count) } ?? []
+    }
+
+    /// A few seconds at most, and nil when it isn't ready.
+    @MainActor
+    private static func quickly(_ work: @escaping @MainActor () async throws -> String) async -> String? {
+        guard unavailableReason == nil else { return nil }
+        let asking = Task { try? await work() }
+        let clock = Task {
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { asking.cancel() }
+        }
+        let reply = await asking.value
+        clock.cancel()
+        return reply
+    }
+
     /// The activity that fits best, or nil to let them choose.
     @MainActor
     private static func activity(for said: String) async -> String? {

@@ -50,6 +50,7 @@ struct SettingsView: View {
                     practiceSection
                     monthSection
                     intelligenceSection
+                    nearbySection
                     welcomeSection
                     #if DEBUG
                     fullViewSection
@@ -243,6 +244,17 @@ struct SettingsView: View {
                        : "One small question at a time for a month or so, each picking up from what you say. It uses what you've already done and sets your rhythm and reminders while it lasts.") {
             CardGroup {
                 if hasMonth { welcomeRow("See your month", .month) } else { welcomeRow("Begin a guided month", .monthOpening) }
+            }
+        }
+    }
+
+    /// The one thing that goes online, and what it sends.
+    private var nearbySection: some View {
+        section("Places nearby", footer: "Lifeform looks only when you ask it to, from a step that's about going somewhere. Apple Maps gets a kind of place, such as “quiet restaurant”, and the area around your town. The words on your pages stay on this device.") {
+            CardGroup {
+                row("Town near me") {
+                    Text(ProfileStore.shared.town?.name ?? "Choose it in your profile").foregroundStyle(.secondary)
+                }
             }
         }
     }

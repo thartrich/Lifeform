@@ -287,6 +287,11 @@ struct PickUpCard: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(note.habitIsDue() ? Habit.question : (note.step.isEmpty ? note.text : note.step)).font(.lfTitle3).lineSpacing(3)
+                if !note.habitIsDue(), let plan = note.plan, note.lastAnswer?.ask.isStep == true {
+                    Text("\(plan.place), \(plan.when.formatted(.dateTime.weekday(.wide).month(.wide).day()))")
+                        .font(.lfCallout)
+                        .foregroundStyle(.secondary)
+                }
                 if note.habitIsDue(), let habit = note.habit {
                     Text(habit.words).font(.lfCallout).foregroundStyle(.secondary)
                 } else if !note.step.isEmpty, note.step != note.text {

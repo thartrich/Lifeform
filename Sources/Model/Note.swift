@@ -56,6 +56,11 @@ final class Note {
     /// isn't offered again. See Growing/NextStep.swift.
     var passedOn: String = ""
 
+    /// The place and evening they chose for a step, encoded, and the step they
+    /// didn't want places for. See Nearby/Outing.swift.
+    private var planData: Data?
+    var nearbyPassed: String = ""
+
     /// The habit growing here and the ones that became theirs, encoded.
     private var habitData: Data?
 
@@ -68,6 +73,11 @@ final class Note {
     var said: [Said] {
         get { saidData.flatMap { try? JSONDecoder().decode([Said].self, from: $0) } ?? [] }
         set { saidData = try? JSONEncoder().encode(newValue) }
+    }
+
+    var plan: OutingPlan? {
+        get { planData.flatMap { try? JSONDecoder().decode(OutingPlan.self, from: $0) } }
+        set { planData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
     var habits: [Habit] {

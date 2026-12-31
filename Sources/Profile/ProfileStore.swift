@@ -4,7 +4,8 @@ import Observation
 
 /// Who the person is, in their own words. There's no account and no sign-in:
 /// it's kept with the app on this device. It holds only what bears on living
-/// their life, so there's no email, birthday, job title or location.
+/// their life, so there's no email, birthday or job title. A town is there only
+/// if they choose one, to find places nearby.
 @Observable
 final class ProfileStore {
     static var shared: ProfileStore { Keeping.pick(own) { ProfileStore(in: Keeping.defaults) } }
@@ -13,14 +14,16 @@ final class ProfileStore {
     private static let nameKey = "profileName"
     private static let aboutKey = "profileAbout"
     private static let fullLifeKey = "profileFullLife"
+    private static let townKey = "profileTown"
     private static let cropKey = "profilePhotoCrop"
 
     private(set) var name: String
     private(set) var about: String
     private(set) var fullLife: String
+    private(set) var town: Town?
     private(set) var photo: ProfilePicture?
 
-    var isEmpty: Bool { name.isEmpty && about.isEmpty && fullLife.isEmpty && photo == nil }
+    var isEmpty: Bool { name.isEmpty && about.isEmpty && fullLife.isEmpty && town == nil && photo == nil }
 
     private let defaults: UserDefaults
 
@@ -29,6 +32,7 @@ final class ProfileStore {
         name = defaults.string(forKey: Self.nameKey) ?? ""
         about = defaults.string(forKey: Self.aboutKey) ?? ""
         fullLife = defaults.string(forKey: Self.fullLifeKey) ?? ""
+        town = defaults.data(forKey: Self.townKey).flatMap { try? JSONDecoder().decode(Town.self, from: $0) }
         if let image = Self.read(photoURL, side: ProfilePhoto.circleSide) {
             let crop = defaults.data(forKey: Self.cropKey).flatMap { try? JSONDecoder().decode(PhotoCrop.self, from: $0) }
             photo = ProfilePicture(image: image, crop: crop ?? PhotoCrop())
@@ -42,13 +46,20 @@ final class ProfileStore {
         defaults.set(name, forKey: Self.nameKey)
         defaults.set(about, forKey: Self.aboutKey)
         defaults.set(fullLife, forKey: Self.fullLifeKey)
+        choose(draft.town)
         if photo?.image !== draft.photo?.image {
             photo = draft.photo
             writePhoto()
         }
     }
 
-    /// Clears the name, the photo and both answers. Values, principles, areas
+    /// Set from the profile, or the first time they look for places.
+    func choose(_ town: Town?) {
+        self.town = town
+        defaults.set(town.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.townKey)
+    }
+
+    /// Clears the name, the photo, the town and both answers. Values, principles, areas
     /// and seasons live elsewhere and stay.
     func remove() { save(ProfileDraft()) }
 
@@ -86,6 +97,7 @@ struct ProfileDraft {
     var name = ""
     var about = ""
     var fullLife = ""
+    var town: Town?
     var photo: ProfilePicture?
 
     init() {}
@@ -94,6 +106,7 @@ struct ProfileDraft {
         name = store.name
         about = store.about
         fullLife = store.fullLife
+        town = store.town
         photo = store.photo
     }
 }
