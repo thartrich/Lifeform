@@ -26,6 +26,8 @@ struct TodayView: View {
 
     @Bindable private var state = AppState.shared
     @State private var place: Place?
+    /// They want to choose where these words go, instead of talking about them.
+    @State private var placing: PersistentIdentifier?
     /// Words sent just now, which a clear guess may take straight to their place.
     @State private var justSent: PersistentIdentifier?
     @State private var kept: Kept?
@@ -74,7 +76,7 @@ struct TodayView: View {
                 VStack(spacing: 22) {
                     greeting
                     if showsCare { CareCard { showsCare = false } }
-                    if let waiting { card(waiting) } else if let asking { questions(asking) } else { field }
+                    if let waiting { if place != nil || placing == waiting.persistentModelID || Care.isNeeded(for: waiting.text) { card(waiting) } else { talk(waiting) } } else if let asking { questions(asking) } else { field }
                     // One thing at a time: the rest waits while a thought is open.
                     if waiting == nil, asking == nil {
                         if let season, showsSeason { SeasonToday(season: season, page: itsHabit) { showsCare = true } }
@@ -259,12 +261,32 @@ struct TodayView: View {
         // The name it has once it's saved.
         justSent = note.persistentModelID
         showsCare = Care.isNeeded(for: words)
+        // Words that may mean danger are kept, and help comes instead of a question.
+        if showsCare { note.keptAt = Date(); try? context.save() }
         kept = nil
         text = ""
     }
 
+    /// They said something, and Lifeform answers. A place picked ahead with
+    /// the plus skips it.
+    private func talk(_ note: Note) -> some View {
+        TalkCard(note: note, season: season, page: itsHabit, isGrowing: growing != nil) { result in
+            kept = result
+        } place: { choice in
+            place = choice
+            placing = note.persistentModelID
+        } edit: {
+            text = note.text
+            context.delete(note)
+            try? context.save()
+        } needsCare: {
+            showsCare = true
+        }
+        .id(note.persistentModelID)
+    }
+
     private func card(_ note: Note) -> some View {
-        PlaceCard(note: note, season: season, place: place, places: places, canSettle: justSent == note.persistentModelID) {
+        PlaceCard(note: note, season: season, place: place, places: note.said.isEmpty ? places : places.filter { [.page, .note, .milestone].contains($0) }, canSettle: justSent == note.persistentModelID) {
             place = nil
             // Words that may mean danger get help and a page, never a question.
             if Care.isNeeded(for: note.text) {

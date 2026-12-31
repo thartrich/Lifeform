@@ -82,6 +82,27 @@ enum Feeling {
                                                "alive", "steady", "peaceful", "content", "relaxed", "awake", "easy", "easier", "free", "confident", "energetic"]
     private static let hard: Set<String> = ["bad", "awful", "terrible", "worse", "hard", "guilty", "ashamed", "hopeless", "sore", "sick", "pain", "slow"]
 
+    /// Names something hard and doesn't take it back.
+    static func saysHard(_ words: String) -> Bool {
+        let said = tokens(words)
+        return said.indices.contains { index in
+            let word = said[index], before = said[max(0, index - 3)..<index]
+            guard all.subtracting(good).union(hard).contains(word), !before.contains(where: negations.contains) else { return false }
+            if ["hard", "slow"].contains(word) { return !before.contains { ["work", "worked", "working", "going", "took"].contains($0) } && word == "hard" }
+            // "Down to one client" isn't a feeling. "Feeling down" is.
+            return !loose.contains(word) || before.contains { ["feel", "feels", "feeling", "felt", "i'm", "im", "so"].contains($0) }
+        }
+    }
+
+    /// Something they want, or want to change.
+    static func saysWant(_ words: String) -> Bool {
+        let said = tokens(words)
+        return said.indices.contains { index in
+            guard wants.union(["wish", "resolution", "hoping"]).contains(said[index]) else { return false }
+            return !said[max(0, index - 2)..<index].contains(where: negations.contains)
+        }
+    }
+
     /// Nothing here but a feeling, so no part of life can be read from it.
     static func pointsNowhere(_ words: String) -> Bool {
         tokens(words).allSatisfy { all.contains($0) || filler.contains($0) }

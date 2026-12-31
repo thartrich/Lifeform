@@ -263,6 +263,12 @@ struct NoteView: View {
             VStack(alignment: .leading, spacing: 28) {
                 Text(note.createdAt.formatted(date: .complete, time: .shortened)).eyebrow()
                 Text(note.text).font(.lfTitle3).lineSpacing(4).textSelection(.enabled)
+                ForEach(note.said) { said in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Quoted(words: said.asked, note: "Lifeform")
+                        Text(said.text).font(.lfBody).lineSpacing(4).textSelection(.enabled)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     Text("What is it about?").font(.lfBodyMedium)
                     AreaPicker(selection: Binding { note.areas } set: {

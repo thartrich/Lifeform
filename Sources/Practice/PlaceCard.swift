@@ -106,7 +106,8 @@ struct PlaceCard: View {
                     .buttonStyle(.ink)
                     .disabled(!isReady)
             } other: {
-                Button("Edit", action: edit).buttonStyle(.outline)
+                // Once they've said more, it isn't one line to change.
+                if note.said.isEmpty { Button("Edit", action: edit).buttonStyle(.outline) }
             }
         }
         .padding(18)
@@ -378,10 +379,13 @@ struct PlaceCard: View {
     private func takeAway() -> () -> Void {
         let words = words
         let date = note.createdAt
+        let said = note.said
         context.delete(note)
         try? context.save()
         return {
-            context.insert(Note(words, createdAt: date))
+            let back = Note(words, createdAt: date)
+            back.said = said
+            context.insert(back)
             try? context.save()
         }
     }

@@ -115,10 +115,10 @@ struct SettingsView: View {
 
     private var intelligenceFooter: String {
         if Placer.canEverRun, !Assist.shared.isOn {
-            return "Off everywhere in Lifeform. You choose where your words go and write your own reflections. Everything else works the same."
+            return "Off everywhere in Lifeform. Set questions follow what you say, and you write your own reflections. Everything else works the same."
         }
         return Placer.deviceReason
-            ?? "Suggests where your words go, picks a question to ask next and reflects on your week. It runs on this device, and you always decide."
+            ?? "Answers what you say on Today, suggests where your words go and reflects on your week. It runs on this device, and you always decide."
     }
 
     private var rhythmSection: some View {
@@ -187,6 +187,7 @@ struct SettingsView: View {
     /// Only in builds run from Xcode.
     private var fullViewSection: some View {
         section("Just for you", footer: "Three months of a made-up life on every screen. Your own pages stay closed and unchanged, and anything you write here is thrown away when it's off. It turns off by itself when Lifeform quits or a new day begins. Only copies of Lifeform run from Xcode have this switch.") {
+            NavigationLink("Try the conversation") { TalkCheck() }
             NavigationLink("What it finds in my words") { OwnWordsCheck() }
             switchRow("Full view", Binding { FullView.shared.isOn } set: { setFullView($0) })
             if hasSomethingOpen {

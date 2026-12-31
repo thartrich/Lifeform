@@ -99,7 +99,7 @@ extension Note {
     var isGrowing: Bool { isUnderway && habit != nil && habit?.pausedAt == nil }
 
     /// The last answer to a question about the page itself.
-    var lastAnswer: Said? { said.last { $0.ask != .habit && $0.ask != .month } }
+    var lastAnswer: Said? { said.last { ![.habit, .month, .talk].contains($0.ask) } }
 
     /// A habit comes after a step that was tried.
     var canBecomeHabit: Bool { isUnderway && habit == nil && !step.isEmpty && lastAnswer?.ask == .how }

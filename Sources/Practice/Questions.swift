@@ -20,6 +20,8 @@ enum Ask: String, Codable, CaseIterable {
     /// Carried for a day in the guided month. Those have a file of their own,
     /// and an answer leaves the page's own questions where they were.
     case month
+    /// Part of a conversation on Today. See Talk.swift.
+    case talk
 
     var questions: [String] {
         switch self {
@@ -35,6 +37,7 @@ enum Ask: String, Codable, CaseIterable {
         case .need: ["What would you like instead?", "What do you need right now?", "What would make it lighter?"]
         case .habit: ["Does it happen without thinking?"]
         case .remember: ["What do you want to remember from this?"]
+        case .talk: ["What's behind that?"]
         case .month: ["What are you looking forward to today?"]
         }
     }
@@ -56,7 +59,7 @@ enum Ask: String, Codable, CaseIterable {
         case .need: .step
         case .step, .fit: .how
         case .how, .habit: .fit
-        case .remember, .month: .step
+        case .remember, .month, .talk: .step
         }
     }
 
@@ -85,6 +88,8 @@ struct Said: Codable, Hashable, Identifiable {
     var text: String
     /// The words of theirs it followed from.
     var quote: String?
+    /// What a question on Today was for. nil on any other.
+    var move: Talk.Move?
 
     /// The question as they saw it.
     var asked: String { quote.map { "“\($0)” \(question)" } ?? question }

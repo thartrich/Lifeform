@@ -2,8 +2,9 @@ import Foundation
 import FoundationModels
 
 /// Asks Apple Intelligence where someone's words belong. It runs on this
-/// device and nothing is sent anywhere. It never answers them, rewrites them
+/// device and nothing is sent anywhere. It never rewrites them
 /// or moves them: it picks from the places on offer, and the person decides.
+/// It answers only in the conversation on Today. See Talk.swift.
 enum Placer {
     /// nil when Apple Intelligence is ready. Otherwise the plain reason, in
     /// words that say what still works.
@@ -139,6 +140,43 @@ enum Placer {
         """
     }
 
+    /// What the conversation on Today says next, and how it came to it.
+    struct TalkAnswer {
+        let move: Talk.Move
+        /// nil when a set question is standing in.
+        let reply: Talk.Reply?
+        let shown: String
+        // To look at when something needs fixing.
+        var raw = ""
+        var prompt = ""
+        var problem = ""
+        var seconds = 0.0
+    }
+
+    /// An answer in a few seconds, always. What's hard to hear never reaches the
+    /// model when it may mean danger.
+    @MainActor
+    static func talk(_ move: Talk.Move, first: String, exchanges: [Talk.Exchange], facts: Talk.Facts) async -> TalkAnswer {
+        let set = Talk.fallback(move, first: first, exchanges: exchanges)
+        if let reason = unavailableReason { return TalkAnswer(move: move, reply: nil, shown: set, problem: reason) }
+        guard !([first] + exchanges.map(\.answer)).contains(where: { Care.isNeeded(for: $0) }) else { return TalkAnswer(move: move, reply: nil, shown: set, problem: "Help comes first.") }
+        let prompt = Talk.prompt(move, first: first, exchanges: exchanges, facts: facts)
+        let start = Date()
+        var problem = ""
+        let raw = await quickly {
+            do {
+                return try await ask(prompt, as: Talk.instructions, temperature: 0.5)
+            } catch {
+                problem = Miss(error).detail
+                throw error
+            }
+        } ?? ""
+        let reply = raw.isEmpty ? nil : Talk.read(raw, for: move, first: first, exchanges: exchanges)
+        let seconds = Date().timeIntervalSince(start)
+        if reply == nil, problem.isEmpty { problem = raw.isEmpty ? "It took too long." : "Its answer wasn't fit to show." }
+        return TalkAnswer(move: move, reply: reply, shown: reply?.words ?? set, raw: raw, prompt: prompt, problem: problem, seconds: seconds)
+    }
+
     /// Which of someone's own sentences reads most like something they live by.
     /// nil when it says none does. If it can't be asked, the first stands.
     @MainActor
@@ -231,10 +269,10 @@ enum Placer {
 
     /// A new session each time, so nothing they wrote before is remembered.
     @MainActor
-    private static func ask(_ question: String, as instructions: String = sorter) async throws -> String {
+    private static func ask(_ question: String, as instructions: String = sorter, temperature: Double = 0.1) async throws -> String {
         // The one door every question goes through, so off is off.
         guard Assist.shared.isOn else { throw CancellationError() }
         let session = LanguageModelSession(model: model, instructions: instructions)
-        return try await session.respond(to: question, options: GenerationOptions(temperature: 0.1)).content
+        return try await session.respond(to: question, options: GenerationOptions(temperature: temperature)).content
     }
 }

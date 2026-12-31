@@ -200,13 +200,22 @@ struct SeasonHabitView: View {
 
     @Environment(\.modelContext) private var context
     @Query private var notes: [Note]
-    @State private var draft = HabitDraft()
+    private let kept: () -> Void
+    @State private var draft: HabitDraft
+
+    /// `action` is something they said that it can begin with.
+    init(season: Season, action: String = "", kept: @escaping () -> Void = {}) {
+        self.season = season
+        self.kept = kept
+        _draft = State(initialValue: HabitDraft(action: action))
+    }
 
     var body: some View {
         EditorSheet(title: "A micro habit", canSave: draft.isWhole || draft.plan == .carry) {
             draft.keep(for: season, in: context)
             try? context.save()
             Reminders.shared.markHere()
+            kept()
         } content: {
             VStack(alignment: .leading, spacing: 24) {
                 Text("One tiny thing that could give you a little of how you want to feel.").font(.lfCallout).foregroundStyle(.secondary).lineSpacing(3)
@@ -225,10 +234,19 @@ struct SeasonSetupView: View {
     @Environment(\.principleStore) private var store
     @Query private var seasons: [Season]
     @Query private var notes: [Note]
-    @State private var draft = SeasonDraft()
+    private let begun: () -> Void
+    @State private var draft: SeasonDraft
     @State private var step = SeasonStep.name
     @State private var showsCare = false
     @State private var dictation = Dictation()
+
+    /// `declaration` is something they said about how they want to feel.
+    init(declaration: String = "", begun: @escaping () -> Void = {}) {
+        self.begun = begun
+        var draft = SeasonDraft()
+        draft.lookingOutFor = declaration
+        _draft = State(initialValue: draft)
+    }
 
     private var steps: [SeasonStep] { SeasonStep.all(hasPrinciples: !store.all.isEmpty) }
     private var next: SeasonStep? { step.next(hasPrinciples: !store.all.isEmpty) }
@@ -279,6 +297,7 @@ struct SeasonSetupView: View {
         dictation.release()
         SeasonPage.begin(draft, context)
         Reminders.shared.markHere()
+        begun()
         if draft.needsCare { showsCare = true } else { dismiss() }
     }
 }
