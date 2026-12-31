@@ -23,7 +23,7 @@ enum Summarizer {
         case .available:
             return nil
         case .unavailable(.deviceNotEligible):
-            return "This device doesn't support Apple Intelligence, so reflections aren't available here. Your log is still kept."
+            return "This device doesn't support Apple Intelligence, so reflections aren't available here. Everything you write is still kept."
         case .unavailable(.appleIntelligenceNotEnabled):
             return "Turn on Apple Intelligence in Settings to see reflections."
         case .unavailable(.modelNotReady):

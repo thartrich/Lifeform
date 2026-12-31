@@ -20,7 +20,7 @@ struct CloseView: View {
     @State private var drained = ""
     @State private var dictation = Dictation()
 
-    private var title: String { isPast ? "Look back" : rhythm.closeTitle }
+    private var title: String { isPast ? "How it went" : rhythm.closeTitle }
 
     var body: some View {
         ZStack {
@@ -100,7 +100,7 @@ struct CloseView: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(Theme.tealLabel)
             Spacer()
-            Button(isPast ? "Keep it" : title, action: finish)
+            Button(isPast || rhythm == .own ? "Keep it" : title, action: finish)
                 .buttonStyle(.ink)
         }
         .padding()

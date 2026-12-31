@@ -418,7 +418,7 @@ struct ThoughtView: View {
                     row("Pick it up again", "Back under way, with everything you've said") { note.keepGoing() }
                 }
                 if note.said.isEmpty, promise == nil, !note.isFromSeason {
-                    row("Keep it as just a note", "In your Log, with no questions") { note.stopBeingPage() }
+                    row("Keep it as just a note", "In Look back, with no questions") { note.stopBeingPage() }
                 }
             }
         }

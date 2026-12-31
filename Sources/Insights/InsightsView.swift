@@ -61,7 +61,7 @@ struct InsightsView: View {
             }
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
-            .navigationTitle("Log")
+            .navigationTitle(AppSection.log.title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

@@ -63,7 +63,7 @@ enum Rhythm: String, CaseIterable, Identifiable {
         case .daily: "Close the day"
         case .weekly: "Close the week"
         case .monthly: "Close the month"
-        case .own: "Look back"
+        case .own: "Say how it went"
         }
     }
 

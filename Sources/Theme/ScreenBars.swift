@@ -144,11 +144,11 @@ struct SaveButton: View {
     }
 }
 
-/// The large title over Log. Insights is the same place seen another way, so it
+/// The large title over Look back. Insights is the same place seen another way, so it
 /// keeps the title and nothing moves between the two.
 struct LogTitle: View {
     var body: some View {
-        Text("Log")
+        Text(AppSection.log.title)
             .font(.lfDisplay)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)

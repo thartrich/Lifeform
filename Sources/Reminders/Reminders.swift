@@ -47,7 +47,14 @@ enum AppSection: String, CaseIterable, Identifiable {
     case today, life, log, insights
 
     var id: Self { self }
-    var title: String { self == .life ? "My designed life" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .life: "My designed life"
+        case .log: "Look back"
+        case .insights: "Insights"
+        }
+    }
 
     var symbol: String {
         switch self {

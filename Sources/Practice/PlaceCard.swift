@@ -319,7 +319,7 @@ struct PlaceCard: View {
         // Read now: this card is gone by the time either is tapped.
         let (note, context, begin) = (note, context, begin)
         let names = AreaStore.shared.names(of: areas)
-        kept(Kept(message: names.isEmpty ? "Kept in your Log." : "Kept in your Log, under \(names).", undo: {
+        kept(Kept(message: names.isEmpty ? "Kept in Look back." : "Kept in Look back, under \(names).", undo: {
             // It may have been deleted from the Log since.
             guard !note.isDeleted, note.modelContext != nil else { return }
             note.keptAt = nil
@@ -349,7 +349,7 @@ struct PlaceCard: View {
         try? context.save()
         Reminders.shared.markHere()
         let (note, context) = (note, context)
-        kept(Kept(message: note.milestoneOf.isEmpty ? "Marked in your Log." : "Marked on its page and in your Log.", undo: {
+        kept(Kept(message: note.milestoneOf.isEmpty ? "Marked in Look back." : "Marked on its page and in Look back.", undo: {
             guard !note.isDeleted, note.modelContext != nil else { return }
             note.stopBeingMilestone()
             note.keptAt = nil

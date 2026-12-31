@@ -37,7 +37,7 @@ struct Activity: Identifiable, Hashable {
         case choose = "Choose a direction"
         case makeReal = "Make it real"
         case hard = "When it's hard"
-        case lookBack = "Look back"
+        case lookBack = "Make sense of it"
         case others = "With other people"
 
         var id: String { rawValue }

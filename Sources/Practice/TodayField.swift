@@ -9,7 +9,7 @@ enum Place: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .page: "Something to keep going with"
-        case .note: "A note in your Log"
+        case .note: "A note in Look back"
         case .milestone: "A milestone"
         case .line: "Your line for a part of life"
         case .form: "A change to your commitment"

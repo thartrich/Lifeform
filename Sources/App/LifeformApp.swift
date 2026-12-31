@@ -193,7 +193,7 @@ struct RootView: View {
         TabView(selection: selectedTab) {
             Tab("Today", systemImage: AppSection.today.symbol, value: AppRow.section(.today)) { TodayView().modifier(NoticesSidebar()) }
             Tab("Life", systemImage: AppSection.life.symbol, value: AppRow.section(.life)) { LifeSection().modifier(NoticesSidebar()) }
-            Tab("Log", systemImage: AppSection.log.symbol, value: AppRow.section(.log)) {
+            Tab(AppSection.log.title, systemImage: AppSection.log.symbol, value: AppRow.section(.log)) {
                 Group {
                     if state.lookBack == .insights { InsightsView() } else { LogView() }
                 }

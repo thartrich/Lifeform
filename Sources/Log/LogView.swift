@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Every entry, newest first.
+/// Look back: every entry, newest first. The code calls it the Log.
 struct LogView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
@@ -44,7 +44,7 @@ struct LogView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Paper())
-            .navigationTitle("Log")
+            .navigationTitle(AppSection.log.title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -349,7 +349,7 @@ struct EntryDetailView: View {
     private var lookBack: some View {
         if entry.isClosed {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Looking back").eyebrow()
+                Text("How it went").eyebrow()
                 if let carried = entry.carried { said("Did you carry it?", carried.title) }
                 if !entry.areas.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
@@ -364,7 +364,7 @@ struct EntryDetailView: View {
                 Button("Edit") { lookingBack = true }.buttonStyle(.outline)
             }
         } else {
-            Button("Look back") { lookingBack = true }.buttonStyle(.outline)
+            Button("Say how it went") { lookingBack = true }.buttonStyle(.outline)
         }
     }
 

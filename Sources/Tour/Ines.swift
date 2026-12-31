@@ -356,8 +356,8 @@ enum Ines {
                 .answer("Insurance calls until two."),
                 .buttons("Close the day"),
             ]),
-            TourStep(caption: "Her days gather in the Log.", detail: "There are no streaks to keep alive.", place: "Log", screen: [
-                .title("Log"),
+            TourStep(caption: "Her days gather in Look back.", detail: "There are no streaks to keep alive.", place: "Look back", screen: [
+                .title("Look back"),
                 .lines([
                     TourLine(note: "Wed, Nov 4", words: intention, areas: [.personal, .making]),
                     TourLine(note: "Tue, Nov 3", words: "Leave at five.", areas: [.work, .personal]),
@@ -425,7 +425,7 @@ enum Ines {
                 .choices([
                     TourOption(title: "A change to your commitment", detail: "Opens Change its form, with this as the reason"),
                     TourOption(title: "Something to keep going with", detail: "Its own page, and a question to begin"),
-                    TourOption(title: "A note in your Log", detail: "Kept as it is, with no questions"),
+                    TourOption(title: "A note in Look back", detail: "Kept as it is, with no questions"),
                 ], on: 0),
                 .buttons("Open it", ["Edit"]),
             ]),
@@ -500,7 +500,7 @@ enum Ines {
                 .quiet("Looks like a milestone. Is that right?"),
                 .choices([
                     TourOption(title: "Something to keep going with", detail: "Its own page, and a question to begin"),
-                    TourOption(title: "A note in your Log", detail: "Kept as it is, with no questions"),
+                    TourOption(title: "A note in Look back", detail: "Kept as it is, with no questions"),
                     TourOption(title: "A milestone", detail: "A moment worth marking, beside where it began"),
                 ], on: 2),
                 .quoted(first, note: "What you said on September 28"),
@@ -509,7 +509,7 @@ enum Ines {
                 .answer(ruth),
                 .buttons("Mark it", ["Edit", "Don't keep"]),
             ]),
-            TourStep(caption: "The milestone sits beside where it began.", detail: "In September this was one restless line.", place: "Log", screen: [
+            TourStep(caption: "The milestone sits beside where it began.", detail: "In September this was one restless line.", place: "Look back", screen: [
                 .milestone("Saturday, December 12", .making, lamp),
                 .label("What made it possible"),
                 .text(ruth),

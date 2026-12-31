@@ -244,7 +244,7 @@ struct AreaView: View {
         group("Milestones") {
             MilestoneList(notes: Array(milestones.prefix(3)), showsArea: false)
             if milestones.count > 3 {
-                Button("See all in Log") { AppState.shared.openLog(area, milestones: true) }
+                Button("See all in Look back") { AppState.shared.openLog(area, milestones: true) }
                     .buttonStyle(.outline)
                     .padding(.top, 4)
             }
@@ -299,7 +299,7 @@ struct AreaView: View {
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
             }
-            Button("See all in Log") { AppState.shared.openLog(area) }
+            Button("See all in Look back") { AppState.shared.openLog(area) }
                 .buttonStyle(.outline)
                 .padding(.top, 4)
         }
