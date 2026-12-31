@@ -282,7 +282,7 @@ struct ThoughtView: View {
             if !season.smallest.isEmpty { Quoted(words: season.smallest, note: "Still counts") }
             WrapLayout(spacing: 10) {
                 Button("Change its form") { isChanging = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
-                Button("See the season") { AppState.shared.section = .season }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                Button("See the season") { AppState.shared.openSeason() }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         }
     }

@@ -91,7 +91,7 @@ enum PreviewData {
 #Preview("Today") { TodayView().modelContainer(PreviewData.container) }
 #Preview("Practice") { PracticeView().modelContainer(PreviewData.container) }
 #Preview("Evening close") { CloseView(entry: PreviewData.sampleEntry).modelContainer(PreviewData.container) }
-#Preview("Season") { SeasonView().modelContainer(PreviewData.container) }
+#Preview("Season") { NavigationStack { SeasonView() }.modelContainer(PreviewData.container) }
 #Preview("Welcome") { WelcomeView(mode: .tryAsNew).modelContainer(PreviewData.container) }
 #Preview("Tour") { TourView() }
 #Preview("Profile") { ProfileSheetView().modelContainer(PreviewData.container) }

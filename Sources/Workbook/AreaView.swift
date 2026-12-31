@@ -72,6 +72,8 @@ struct AreaView: View {
                     }
                     ClosenessSlider(area: area)
                 }
+                // The whole of Life is here, so the season is too.
+                if isOnly { SeasonHome() }
                 current
                 if !ideas.isEmpty { activities }
                 if hasPast { soFar }
@@ -134,7 +136,7 @@ struct AreaView: View {
     // MARK: Under way
 
     private var hasCurrent: Bool {
-        season?.areas.contains(area) == true || season?.resting.contains(area) == true || !underway.isEmpty || !shared.isEmpty || !begun.isEmpty
+        (!isOnly && (season?.areas.contains(area) == true || season?.resting.contains(area) == true)) || !underway.isEmpty || !shared.isEmpty || !begun.isEmpty
     }
 
     /// The commitment, their pages, the ones they share and any activity
@@ -143,7 +145,7 @@ struct AreaView: View {
     private var current: some View {
         if hasCurrent || Together.shared.isAvailable {
             section("Under way") {
-                if let season { thisSeason(season) }
+                if let season, !isOnly { thisSeason(season) }
                 ForEach(underway) { note in
                     NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }.buttonStyle(.plain)
                 }
@@ -204,7 +206,7 @@ struct AreaView: View {
                 if let promise {
                     NavigationLink(value: LifeStop.log(.note(promise))) { seasonCard(season, step: promise.step) }
                 } else {
-                    Button { AppState.shared.section = .season } label: { seasonCard(season, step: "") }
+                    NavigationLink(value: LifeStop.season(nil)) { seasonCard(season, step: "") }
                 }
             }
             .buttonStyle(.plain)

@@ -118,7 +118,10 @@ struct RootView: View {
     private var layout: some View {
         NavigationSplitView {
             List(selection: selectedRow) {
-                row(.today)
+                Section {
+                    row(.today)
+                    row(.log)
+                }
                 Section {
                     row(.life)
                     if AreaStore.shared.all.count > 1 {
@@ -132,10 +135,6 @@ struct RootView: View {
                         }
                     }
                 }
-                Section {
-                    row(.season)
-                    row(.log)
-                }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 208, max: 280)
             .safeAreaInset(edge: .bottom) {
@@ -145,7 +144,6 @@ struct RootView: View {
             Group {
                 switch state.section {
                 case .today: TodayView()
-                case .season: SeasonView()
                 case .log: LogView()
                 case .insights: InsightsView()
                 case .life: LifeSection()
@@ -195,6 +193,12 @@ struct RootView: View {
         TabView(selection: selectedTab) {
             Tab("Today", systemImage: AppSection.today.symbol, value: AppRow.section(.today)) { TodayView().modifier(NoticesSidebar()) }
             Tab("Life", systemImage: AppSection.life.symbol, value: AppRow.section(.life)) { LifeSection().modifier(NoticesSidebar()) }
+            Tab("Log", systemImage: AppSection.log.symbol, value: AppRow.section(.log)) {
+                Group {
+                    if state.lookBack == .insights { InsightsView() } else { LogView() }
+                }
+                .modifier(NoticesSidebar())
+            }
             if listsParts {
                 TabSection("Parts of life") {
                     ForEach(AreaStore.shared.all, id: \.self) { area in
@@ -203,13 +207,6 @@ struct RootView: View {
                         }
                     }
                 }
-            }
-            Tab("Season", systemImage: AppSection.season.symbol, value: AppRow.section(.season)) { SeasonView().modifier(NoticesSidebar()) }
-            Tab("Log", systemImage: AppSection.log.symbol, value: AppRow.section(.log)) {
-                Group {
-                    if state.lookBack == .insights { InsightsView() } else { LogView() }
-                }
-                .modifier(NoticesSidebar())
             }
         }
         .tabViewStyle(.sidebarAdaptable)

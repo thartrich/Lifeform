@@ -1,12 +1,12 @@
 import SwiftData
 import SwiftUI
 
-/// The season someone is in, its one commitment, and what they live by.
+/// The season someone is in and its one commitment. It opens from the top of
+/// My designed life, and from its line on Today.
 struct SeasonView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Season.startedAt, order: .reverse) private var seasons: [Season]
     @Query private var notes: [Note]
-    @AppStorage(SettingsKey.values) private var values = ""
 
     @State private var editing: SeasonSheet?
     @State private var closing: Season?
@@ -15,28 +15,25 @@ struct SeasonView: View {
     private var past: [Season] { seasons.filter { $0.endedAt != nil } }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    if let season { current(season) } else { noSeason }
-                    principles
-                    if !past.isEmpty { pastSeasons }
-                }
-                .column()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                if let season { current(season) } else { noSeason }
+                if !past.isEmpty { pastSeasons }
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .background(Paper())
-            .navigationTitle("Season")
-            // A milestone leads to its page here, too.
-            .navigationDestination(for: LifeStop.self) { LifeStopView(stop: $0) }
+            .column()
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .background(Paper())
+        .navigationTitle("Season")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .sheet(item: $closing) { SeasonCloseView(season: $0) }
         .sheet(item: $editing) { sheet in
             switch sheet {
             case .new: SeasonEditor(season: nil)
             case .edit: SeasonEditor(season: season)
             case .form: if let season { FormChangeView(season: season) }
-            case .values: ValuesEditor()
             }
         }
     }
@@ -191,35 +188,11 @@ struct SeasonView: View {
         .font(.lfCallout)
     }
 
-    private var principles: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("What I live by").eyebrow()
-            Button { editing = .values } label: {
-                Text(values.isEmpty ? "Say what you value, in a sentence or two." : values)
-                    .font(.lfBody)
-                    .lineSpacing(4)
-                    .multilineTextAlignment(.leading)
-                    .foregroundStyle(values.isEmpty ? .secondary : .primary)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Edits what you value")
-            if PrincipleStore.shared.all.isEmpty {
-                NavigationLink("Add principles") { PrincipleAddView() }
-                    .buttonStyle(.outline)
-            } else {
-                PrincipleCards()
-                NavigationLink("Edit principles") { PrincipleListView() }
-                    .buttonStyle(.outline)
-            }
-        }
-    }
-
     private var pastSeasons: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Past seasons").eyebrow()
             ForEach(past) { season in
-                NavigationLink { PastSeasonView(season: season) } label: {
+                NavigationLink(value: LifeStop.season(season)) {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(season.title).font(.lfTitle3)
@@ -243,7 +216,7 @@ struct SeasonView: View {
 }
 
 private enum SeasonSheet: String, Identifiable {
-    case new, edit, form, values
+    case new, edit, form
     var id: String { rawValue }
 }
 

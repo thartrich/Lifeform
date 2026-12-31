@@ -355,7 +355,7 @@ struct TodayView: View {
     }
 
     private var seasonLink: some View {
-        Button { AppState.shared.section = .season } label: {
+        Button { AppState.shared.openSeason() } label: {
             HStack(spacing: 10) {
                 Text(season.map { $0.commitment.isEmpty ? $0.title : $0.commitment } ?? "Name this season")
                     .font(.lfCallout)
@@ -367,7 +367,7 @@ struct TodayView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens Season")
+        .accessibilityHint("Opens your season")
     }
 
     // MARK: The guided month

@@ -37,6 +37,9 @@ enum LifeStop: Hashable {
     case joint(String)
     /// Every activity, with the pages made in them.
     case activities
+    /// The season they're in, or one that's closed.
+    case season(Season?)
+    case principles, addPrinciples, editPrinciples
 }
 
 struct LifeStopView: View {
@@ -49,6 +52,10 @@ struct LifeStopView: View {
         case .page(let page): WorkbookPageView(page: page)
         case .joint(let key): JointPageView(pageKey: key)
         case .activities: WorkbookView()
+        case .season(let past): if let past { PastSeasonView(season: past) } else { SeasonView() }
+        case .principles: LiveByView()
+        case .addPrinciples: PrincipleAddView()
+        case .editPrinciples: PrincipleListView()
         }
     }
 }
@@ -105,7 +112,7 @@ struct LifeSection: View {
 /// The whole life on one page. A part with no line yet stays open.
 struct LifeView: View {
     static let title = "My designed life"
-    static let summary = "A line for each part of your life, in your own words."
+    static let summary = "What you're focusing on now, and a line for each part of your life."
 
     @State private var areas = AreaStore.shared
     @State private var places = LifePlaces.shared
@@ -126,6 +133,7 @@ struct LifeView: View {
                     Text(Self.title).font(.lfDisplay)
                     Text(Self.summary).font(.lfCallout).foregroundStyle(.secondary)
                 }
+                SeasonHome()
                 // One or two petals say nothing.
                 if areas.all.count > 2 {
                     VStack(spacing: 14) {

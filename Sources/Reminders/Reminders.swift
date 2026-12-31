@@ -44,7 +44,7 @@ extension Notification.Name {
 /// The places in the app: tabs on iPhone, rows of the sidebar on Mac and iPad.
 /// Log and Insights share one, with a switch between them.
 enum AppSection: String, CaseIterable, Identifiable {
-    case today, life, season, log, insights
+    case today, life, log, insights
 
     var id: Self { self }
     var title: String { self == .life ? "My designed life" : rawValue.capitalized }
@@ -52,7 +52,6 @@ enum AppSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .today: "sunrise"
-        case .season: "leaf"
         case .log: "book.closed"
         case .insights: "sparkles"
         case .life: "circle.grid.cross"
@@ -108,6 +107,12 @@ final class AppState {
         lifeArea = isAside ? nil : area
         lifePath = isAside ? [.area(area ?? "")] : []
         section = .life
+    }
+
+    /// Goes to the season, which sits at the top of the whole life.
+    func openSeason() {
+        openLife(nil)
+        lifePath.append(.season(nil))
     }
 
     /// The page Today is asking about, held here so it's still there after a
@@ -545,7 +550,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         case ReminderPlan.Kind.close.rawValue:
             open(.close)
         case ReminderPlan.Kind.quiet.rawValue:
-            AppState.shared.section = .season
+            AppState.shared.openSeason()
             showWindow()
         case ReminderPlan.Kind.carry.rawValue, "month":
             AppState.shared.section = .today
