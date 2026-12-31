@@ -8,7 +8,7 @@ enum Rhythm: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static var saved: Rhythm {
-        Rhythm(rawValue: UserDefaults.standard.string(forKey: SettingsKey.rhythm) ?? "") ?? .daily
+        Rhythm(rawValue: Keeping.defaults.string(forKey: SettingsKey.rhythm) ?? "") ?? .daily
     }
 
     var title: String {
@@ -84,7 +84,7 @@ enum Rhythm: String, CaseIterable, Identifiable {
         case .daily:
             return calendar.dateInterval(of: .day, for: date)
         case .weekly:
-            let weekday = UserDefaults.standard.integer(forKey: SettingsKey.setWeekday)
+            let weekday = Keeping.defaults.integer(forKey: SettingsKey.setWeekday)
             calendar.firstWeekday = (1...7).contains(weekday) ? weekday : 2
             return calendar.dateInterval(of: .weekOfYear, for: date)
         case .monthly:

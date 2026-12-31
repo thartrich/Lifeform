@@ -43,13 +43,16 @@ struct SettingsView: View {
                         AppearancePicker(selection: $appearance)
                     }
                     rhythmSection
-                    notificationSection
+                    if Keeping.isFullView { heldNotifications } else { notificationSection }
                     #if os(macOS)
-                    if rhythm != .own && frequency.isRegular { macSection }
+                    if !Keeping.isFullView, rhythm != .own && frequency.isRegular { macSection }
                     #endif
                     practiceSection
                     intelligenceSection
                     welcomeSection
+                    #if DEBUG
+                    fullViewSection
+                    #endif
                 }
                 .column()
             }
@@ -156,6 +159,50 @@ struct SettingsView: View {
             return "If three in a row bring nothing, they stop.\(quiet) Turn off Show my words to keep them off a locked screen."
         }
     }
+
+    /// The full view sends nothing, and can't change what's really planned.
+    private var heldNotifications: some View {
+        section("Notifications") {
+            CardGroup {
+                Text("The full view sends nothing. Notifications already planned from your own pages still arrive.")
+                    .font(.lfBody)
+                    .lineSpacing(3)
+                    .padding(.vertical, 12)
+            }
+        }
+    }
+
+    #if DEBUG
+    @State private var hasSomethingOpen = false
+
+    /// Only in builds run from Xcode.
+    private var fullViewSection: some View {
+        section("Just for you", footer: "Three months of a made-up life on every screen. Your own pages stay closed and unchanged, and anything you write here is thrown away when it's off. It turns off by itself when Lifeform quits or a new day begins. Only copies of Lifeform run from Xcode have this switch.") {
+            CardGroup {
+                switchRow("Full view", Binding { FullView.shared.isOn } set: { setFullView($0) })
+                if hasSomethingOpen {
+                    Text("Finish what's open in the main window first, then try again.")
+                        .font(.lfCallout)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 12)
+                }
+            }
+        }
+    }
+
+    private func setFullView(_ on: Bool) {
+        #if os(iOS)
+        dismiss()
+        #endif
+        Task {
+            #if os(iOS)
+            // Settings is a sheet here, and has to leave first.
+            try? await Task.sleep(for: .seconds(0.6))
+            #endif
+            if on { hasSomethingOpen = await !FullView.shared.turnOn() } else { await FullView.shared.turnOff() }
+        }
+    }
+    #endif
 
     /// On the Mac, opening at the first unlock takes the place of that note.
     private var unlockSetsIntention: Bool {

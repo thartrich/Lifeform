@@ -75,7 +75,8 @@ enum AppSheet: String, Identifiable {
 @MainActor
 @Observable
 final class AppState {
-    static let shared = AppState()
+    static var shared: AppState { Keeping.pick(own) { AppState() } }
+    private static let own = AppState()
     var sheet: AppSheet?
     var section: AppSection = .today {
         didSet { if section == .log || section == .insights { lookBack = section } }
@@ -115,7 +116,7 @@ final class AppState {
     }
 
     func openPage(key: String) {
-        let notes = (try? Reminders.shared.container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
+        let notes = (try? Keeping.container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
         if let note = notes.first(where: { $0.key == key }) { openPage(note) }
     }
 
@@ -143,11 +144,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Reminders()
 
     private let center = UNUserNotificationCenter.current()
-    private let defaults = UserDefaults.standard
+    private var defaults: UserDefaults { Keeping.defaults }
     private var planning: Task<Void, Never>?
 
     /// The person's log, to quote their commitment and their reason.
-    var container: ModelContainer?
+    private var container: ModelContainer? { Keeping.container }
 
     static func registerDefaults() {
         let reachedOut = UserDefaults.standard.bool(forKey: SettingsKey.reachOut)
@@ -180,6 +181,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Call when the person changes how often they're notified. Permission is
     /// asked for only once they've said yes.
     func frequencyChanged() async {
+        guard !Keeping.isFullView else { return }
         let frequency = Frequency.saved
         if frequency != .never {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
@@ -197,7 +199,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     /// Whether the system is holding back notifications the person asked for.
     func isBlocked() async -> Bool {
-        guard Frequency.saved != .never else { return false }
+        guard !Keeping.isFullView, Frequency.saved != .never else { return false }
         return await center.notificationSettings().authorizationStatus == .denied
     }
 
@@ -230,17 +232,30 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     func markSet(intention: String) {
         defaults.set(Date(), forKey: SettingsKey.lastSetAt)
         defaults.set(intention, forKey: SettingsKey.openIntention)
-        center.removeAllDeliveredNotifications()
+        clearDelivered()
         markHere()
     }
 
     func markClosed() {
         defaults.removeObject(forKey: SettingsKey.openIntention)
-        center.removeAllDeliveredNotifications()
+        clearDelivered()
         markHere()
     }
 
+    /// The full view leaves what was really sent where it is.
+    private func clearDelivered() {
+        if !Keeping.isFullView { center.removeAllDeliveredNotifications() }
+    }
+
     // MARK: Planning
+
+    /// Waits until nothing is being planned.
+    func settle() async {
+        while let running = planning {
+            await running.value
+            if planning == running { planning = nil }
+        }
+    }
 
     /// Plans the next few notes. Runs one at a time, so two changes close
     /// together can't leave an old plan behind.
@@ -259,6 +274,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private var isHeld: Bool { Together.shared.sitting != nil }
 
     func hold() {
+        guard !Keeping.isFullView else { return }
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
         // Again after any planning that's already on its way.
@@ -266,6 +282,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func plan() async {
+        // The full view plans nothing, so what's planned from the person's own
+        // pages still arrives.
+        guard !Keeping.isFullView else { return }
         guard !isHeld else {
             center.removeAllPendingNotificationRequests()
             center.removeAllDeliveredNotifications()
@@ -433,6 +452,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// week or month, if the person asked to be notified and hasn't set an
     /// intention yet. After three with nothing written, it stops too.
     func startOfDayDetected() async {
+        #if DEBUG
+        await FullView.shared.endIfNewDay()
+        #endif
+        guard !Keeping.isFullView else { return }
         let frequency = Frequency.saved
         guard !isHeld, frequency.isRegular, defaults.bool(forKey: SettingsKey.nudgeOnUnlock), !isSet,
               defaults.integer(forKey: SettingsKey.nudgesSinceHere) < ReminderPlan.limit,
@@ -476,9 +499,13 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Goes where a tapped notification points.
-    private func answer(_ id: String) {
+    private func answer(_ id: String) async {
         // One that was tapped during a turn opens the turn and nothing else.
         guard !isHeld else { return showWindow() }
+        #if DEBUG
+        // It's about the person's own pages, so that's where it goes.
+        await FullView.shared.turnOff()
+        #endif
         switch id.split(separator: "-").first.map(String.init) {
         case "page":
             // Straight to the question, unless they're in the middle of something.
@@ -508,6 +535,6 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.identifier
-        await MainActor.run { Reminders.shared.answer(id) }
+        await Reminders.shared.answer(id)
     }
 }

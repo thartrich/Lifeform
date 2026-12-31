@@ -10,7 +10,8 @@ import SwiftData
 /// remarks on it.
 @Observable
 final class LifePlaces {
-    static let shared = LifePlaces()
+    static var shared: LifePlaces { Keeping.pick(own) { LifePlaces(in: Keeping.defaults) } }
+    private static let own = LifePlaces(in: .standard)
 
     private static let key = "lifePlaces"
     /// The board's nearest and furthest, as `Board.moves` uses them.
@@ -20,8 +21,11 @@ final class LifePlaces {
     /// How far each area is from the middle of the board. Only placed ones.
     private var reaches: [String: Double]
 
-    private init() {
-        reaches = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: Double] ?? [:]
+    private let defaults: UserDefaults
+
+    private init(in defaults: UserDefaults) {
+        self.defaults = defaults
+        reaches = defaults.dictionary(forKey: Self.key) as? [String: Double] ?? [:]
     }
 
     /// 1 is close and 0 is far. nil when they haven't placed it.
@@ -75,7 +79,7 @@ final class LifePlaces {
     /// Once, so what they placed before there was a wheel is on it.
     @MainActor
     func begin(with context: ModelContext) {
-        guard UserDefaults.standard.object(forKey: Self.key) == nil else { return }
+        guard defaults.object(forKey: Self.key) == nil else { return }
         let all = (try? context.fetch(FetchDescriptor<WorkbookPage>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)]))) ?? []
         for page in all where page.activityRaw == Activity.whereIStand.id {
             for item in page.items where item.isPlaced {
@@ -86,5 +90,5 @@ final class LifePlaces {
         save()
     }
 
-    private func save() { UserDefaults.standard.set(reaches, forKey: Self.key) }
+    private func save() { defaults.set(reaches, forKey: Self.key) }
 }

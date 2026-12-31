@@ -123,7 +123,7 @@ enum Appearance: String, CaseIterable, Identifiable {
     var title: String { rawValue.capitalized }
 
     static var saved: Appearance {
-        Appearance(rawValue: UserDefaults.standard.string(forKey: SettingsKey.appearance) ?? "") ?? .system
+        Appearance(rawValue: Keeping.defaults.string(forKey: SettingsKey.appearance) ?? "") ?? .system
     }
 
     /// Applies the choice to every open window, sheets included.

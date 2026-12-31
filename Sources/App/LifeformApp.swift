@@ -30,7 +30,7 @@ struct LifeformApp: App {
     init() {
         // Before any screen reads a setting, so first-run defaults are right.
         Reminders.registerDefaults()
-        Reminders.shared.container = container
+        Keeping.ownContainer = container
         LifePlaces.shared.begin(with: container.mainContext)
         SeasonPage.connect(container.mainContext)
         Together.shared.connect(container.mainContext)
@@ -39,9 +39,8 @@ struct LifeformApp: App {
     var body: some Scene {
         #if os(macOS)
         Window("Lifeform", id: "main") {
-            SittingGate { RootView() }
+            LifeGate { SittingGate { RootView() } }
         }
-        .modelContainer(container)
         .defaultSize(width: 1040, height: 790)
         .windowResizability(.contentMinSize)
 
@@ -54,14 +53,13 @@ struct LifeformApp: App {
         }
 
         Settings {
-            SittingGate(showsTurn: false) { SettingsView() }
+            LifeGate(blankHeight: 640) { SittingGate(showsTurn: false) { SettingsView() } }
                 .frame(width: 460)
         }
         #else
         WindowGroup {
-            SittingGate { RootView() }
+            LifeGate { SittingGate { RootView() } }
         }
-        .modelContainer(container)
         #endif
     }
 }
@@ -104,7 +102,12 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { appearance.apply() }
             // On the way out too, so the notes carry the latest words.
-            Task { await Reminders.shared.reschedule() }
+            Task {
+                #if DEBUG
+                if phase == .active { await FullView.shared.endIfNewDay() }
+                #endif
+                await Reminders.shared.reschedule()
+            }
         }
     }
 
@@ -148,6 +151,7 @@ struct RootView: View {
                 }
             }
             .frame(minWidth: 480)
+            .fullViewSign()
         }
         .frame(minWidth: MacWindow.minWidth, minHeight: MacWindow.minHeight - MacWindow.titleBar)
     }
@@ -207,6 +211,7 @@ struct RootView: View {
                 if state.lookBack == .insights { InsightsView() } else { LogView() }
             }
         }
+        .fullViewSign()
     }
 
     /// The shared tab comes back to whichever half was showing.

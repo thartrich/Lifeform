@@ -27,7 +27,7 @@ struct WelcomeView: View {
     @AppStorage(SettingsKey.onboarded) private var onboarded = false
 
     @State private var introDone = false
-    @State private var introSeen = UserDefaults.standard.bool(forKey: SettingsKey.introSeen)
+    @State private var introSeen = Keeping.defaults.bool(forKey: SettingsKey.introSeen)
     @State private var trialStore = PrincipleStore.temporary()
 
     private var showsIntro: Bool {
@@ -46,7 +46,7 @@ struct WelcomeView: View {
         Group {
             if showsIntro {
                 IntroView(continues: asksQuestions) {
-                    if mode == .first { UserDefaults.standard.set(true, forKey: SettingsKey.introSeen) }
+                    if mode == .first { Keeping.defaults.set(true, forKey: SettingsKey.introSeen) }
                     if asksQuestions { introDone = true } else { dismiss() }
                 }
             } else {

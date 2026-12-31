@@ -10,7 +10,8 @@ import SwiftUI
 /// debug build is run from Xcode. A released copy never shows it to anyone new.
 @Observable
 final class PrincipleStore {
-    static let shared = PrincipleStore()
+    static var shared: PrincipleStore { Keeping.pick(own) { PrincipleStore(in: Keeping.defaults) } }
+    private static let own = PrincipleStore(in: .standard)
 
     private static let key = "editedPrinciples"
 
@@ -21,20 +22,22 @@ final class PrincipleStore {
     /// on their own. Every other principle gets the closest match.
     private(set) var pickedIcons: [String: String]
     private let isSaved: Bool
+    private let defaults: UserDefaults
 
     /// An empty list that is never written to this device, for trying the
     /// welcome as a new person.
-    static func temporary() -> PrincipleStore { PrincipleStore(isSaved: false) }
+    static func temporary() -> PrincipleStore { PrincipleStore(in: .standard, isSaved: false) }
 
-    private init(isSaved: Bool = true) {
+    private init(in defaults: UserDefaults, isSaved: Bool = true) {
+        self.defaults = defaults
         self.isSaved = isSaved
         guard isSaved else {
             pickedIcons = [:]
             all = []
             return
         }
-        pickedIcons = UserDefaults.standard.dictionary(forKey: Self.iconsKey) as? [String: String] ?? [:]
-        if let data = UserDefaults.standard.data(forKey: Self.key),
+        pickedIcons = defaults.dictionary(forKey: Self.iconsKey) as? [String: String] ?? [:]
+        if let data = defaults.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([Principle].self, from: data) {
             all = saved
             return
@@ -42,13 +45,13 @@ final class PrincipleStore {
         all = Self.isTylersCopy ? Principles.shared.all : []
         // Written down right away, so this is decided only once.
         if let data = try? JSONEncoder().encode(all) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+            defaults.set(data, forKey: Self.key)
         }
     }
 
     private static var isTylersCopy: Bool {
         #if DEBUG
-        true
+        !Keeping.isFullView
         #else
         // Settings that only earlier versions, or a finished first run, leave behind.
         ["onboarded", "lastCompletedDay", "loginItemConfigured"]
@@ -78,7 +81,7 @@ final class PrincipleStore {
     func pickIcon(_ symbol: String?, for id: String) {
         guard pickedIcons[id] != symbol else { return }
         pickedIcons[id] = symbol
-        if isSaved { UserDefaults.standard.set(pickedIcons, forKey: Self.iconsKey) }
+        if isSaved { defaults.set(pickedIcons, forKey: Self.iconsKey) }
     }
 
     /// A symbol for every principle. Matches avoid repeating one that's taken.
@@ -119,7 +122,7 @@ final class PrincipleStore {
         }
         guard isSaved else { return }
         if let data = try? JSONEncoder().encode(all) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+            defaults.set(data, forKey: Self.key)
         }
     }
 
@@ -143,7 +146,7 @@ final class PrincipleStore {
 }
 
 private struct PrincipleStoreKey: EnvironmentKey {
-    static let defaultValue = PrincipleStore.shared
+    static var defaultValue: PrincipleStore { .shared }
 }
 
 extension EnvironmentValues {

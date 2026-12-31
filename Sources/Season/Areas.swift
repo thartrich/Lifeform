@@ -8,7 +8,8 @@ import SwiftUI
 /// changes only what's shown, so its days, pages and line all stay with it.
 @Observable
 final class AreaStore {
-    static let shared = AreaStore()
+    static var shared: AreaStore { Keeping.pick(own) { AreaStore(in: Keeping.defaults) } }
+    private static let own = AreaStore(in: .standard)
 
     private static let key = "lifeAreas"
     private static let namesKey = "lifeAreaNames"
@@ -17,10 +18,13 @@ final class AreaStore {
     /// Only the areas that have been renamed.
     private var names: [String: String]
 
-    private init() {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.key) ?? []
+    private let defaults: UserDefaults
+
+    private init(in defaults: UserDefaults) {
+        self.defaults = defaults
+        let saved = defaults.stringArray(forKey: Self.key) ?? []
         all = saved.isEmpty ? ["Work", "Personal", "Social", "Impact", "Recreation"] : saved
-        names = UserDefaults.standard.dictionary(forKey: Self.namesKey) as? [String: String] ?? [:]
+        names = defaults.dictionary(forKey: Self.namesKey) as? [String: String] ?? [:]
     }
 
     /// What the person calls it now.
@@ -34,7 +38,7 @@ final class AreaStore {
         let name = name.trimmed
         guard !name.isEmpty, !all.contains(where: { $0 != area && isSame(self.name(of: $0), name) }) else { return }
         names[area] = name == area ? nil : name
-        UserDefaults.standard.set(names, forKey: Self.namesKey)
+        defaults.set(names, forKey: Self.namesKey)
     }
 
     private func isSame(_ one: String, _ other: String) -> Bool {
@@ -51,10 +55,10 @@ final class AreaStore {
         while all.contains(where: { isSame($0, area) }) { area += " 2" }
         if area != name {
             names[area] = name
-            UserDefaults.standard.set(names, forKey: Self.namesKey)
+            defaults.set(names, forKey: Self.namesKey)
         }
         all.append(area)
-        UserDefaults.standard.set(all, forKey: Self.key)
+        defaults.set(all, forKey: Self.key)
         return area
     }
 }

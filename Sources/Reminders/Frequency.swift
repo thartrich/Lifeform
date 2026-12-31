@@ -25,7 +25,7 @@ enum Frequency: String, Identifiable {
     var id: String { rawValue }
 
     static var saved: Frequency {
-        let saved = Frequency(rawValue: UserDefaults.standard.string(forKey: SettingsKey.frequency) ?? "") ?? .never
+        let saved = Frequency(rawValue: Keeping.defaults.string(forKey: SettingsKey.frequency) ?? "") ?? .never
         return options(for: Rhythm.saved).contains(saved) ? saved : .never
     }
 

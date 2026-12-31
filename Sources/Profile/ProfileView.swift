@@ -154,7 +154,7 @@ struct ProfileEditView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKey.values) private var savedValues = ""
     @State private var draft = ProfileDraft(.shared)
-    @State private var values = UserDefaults.standard.string(forKey: SettingsKey.values) ?? ""
+    @State private var values = Keeping.defaults.string(forKey: SettingsKey.values) ?? ""
 
     var body: some View {
         ScrollView {

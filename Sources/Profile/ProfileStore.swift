@@ -7,7 +7,8 @@ import Observation
 /// their life, so there's no email, birthday, job title or location.
 @Observable
 final class ProfileStore {
-    static let shared = ProfileStore()
+    static var shared: ProfileStore { Keeping.pick(own) { ProfileStore(in: Keeping.defaults) } }
+    private static let own = ProfileStore(in: .standard)
 
     private static let nameKey = "profileName"
     private static let aboutKey = "profileAbout"
@@ -21,12 +22,14 @@ final class ProfileStore {
 
     var isEmpty: Bool { name.isEmpty && about.isEmpty && fullLife.isEmpty && photo == nil }
 
-    private init() {
-        let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+
+    private init(in defaults: UserDefaults) {
+        self.defaults = defaults
         name = defaults.string(forKey: Self.nameKey) ?? ""
         about = defaults.string(forKey: Self.aboutKey) ?? ""
         fullLife = defaults.string(forKey: Self.fullLifeKey) ?? ""
-        if let image = Self.read(Self.photoURL, side: ProfilePhoto.circleSide) {
+        if let image = Self.read(photoURL, side: ProfilePhoto.circleSide) {
             let crop = defaults.data(forKey: Self.cropKey).flatMap { try? JSONDecoder().decode(PhotoCrop.self, from: $0) }
             photo = ProfilePicture(image: image, crop: crop ?? PhotoCrop())
         }
@@ -36,7 +39,6 @@ final class ProfileStore {
         name = draft.name.trimmed
         about = draft.about.trimmed
         fullLife = draft.fullLife.trimmed
-        let defaults = UserDefaults.standard
         defaults.set(name, forKey: Self.nameKey)
         defaults.set(about, forKey: Self.aboutKey)
         defaults.set(fullLife, forKey: Self.fullLifeKey)
@@ -51,11 +53,11 @@ final class ProfileStore {
     func remove() { save(ProfileDraft()) }
 
     /// The whole photo behind the circle, to place it again.
-    func loadSource() -> CGImage? { Self.read(Self.sourceURL, side: ProfilePhoto.sourceSide) }
+    func loadSource() -> CGImage? { Self.read(sourceURL, side: ProfilePhoto.sourceSide) }
 
-    private static var folder: URL { URL.applicationSupportDirectory.appending(path: "Profile") }
-    private static var photoURL: URL { folder.appending(path: "photo.jpg") }
-    private static var sourceURL: URL { folder.appending(path: "original.jpg") }
+    private var folder: URL { Keeping.photos(for: defaults) }
+    private var photoURL: URL { folder.appending(path: "photo.jpg") }
+    private var sourceURL: URL { folder.appending(path: "original.jpg") }
 
     private static func read(_ url: URL, side: Int) -> CGImage? {
         guard let data = try? Data(contentsOf: url) else { return nil }
@@ -63,10 +65,10 @@ final class ProfileStore {
     }
 
     private func writePhoto() {
-        write(photo?.image, to: Self.photoURL)
-        write(photo?.source, to: Self.sourceURL)
+        write(photo?.image, to: photoURL)
+        write(photo?.source, to: sourceURL)
         let crop = photo.flatMap { try? JSONEncoder().encode($0.crop) }
-        UserDefaults.standard.set(crop, forKey: Self.cropKey)
+        defaults.set(crop, forKey: Self.cropKey)
     }
 
     private func write(_ image: CGImage?, to url: URL) {
@@ -74,7 +76,7 @@ final class ProfileStore {
             try? FileManager.default.removeItem(at: url)
             return
         }
-        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
     }
 }

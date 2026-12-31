@@ -5,14 +5,18 @@ import SwiftUI
 /// One line for each part of a life, in the person's own words.
 @Observable
 final class LifeLines {
-    static let shared = LifeLines()
+    static var shared: LifeLines { Keeping.pick(own) { LifeLines(in: Keeping.defaults) } }
+    private static let own = LifeLines(in: .standard)
 
     private static let key = "lifeLines"
 
     private var lines: [String: String]
 
-    private init() {
-        lines = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: String] ?? [:]
+    private let defaults: UserDefaults
+
+    private init(in defaults: UserDefaults) {
+        self.defaults = defaults
+        lines = defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:]
     }
 
     func line(for area: String) -> String { lines[area] ?? "" }
@@ -20,7 +24,7 @@ final class LifeLines {
     func set(_ line: String, for area: String) {
         guard line != self.line(for: area) else { return }
         lines[area] = line.trimmed.isEmpty ? nil : line
-        UserDefaults.standard.set(lines, forKey: Self.key)
+        defaults.set(lines, forKey: Self.key)
     }
 }
 

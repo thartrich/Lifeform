@@ -8,7 +8,10 @@ import SwiftData
 @MainActor
 @Observable
 final class Together {
-    static let shared = Together()
+    static var shared: Together { Keeping.pick(own) { Together(container: Keeping.joint, defaults: Keeping.defaults) } }
+    private static let own = Together(container: try? ModelContainer(for: JointPage.self, JointPerson.self, JointAnswer.self, JointLine.self,
+                                                                     configurations: ModelConfiguration("Together", cloudKitDatabase: .none)),
+                                      defaults: .standard)
 
     /// The most people besides the owner.
     static let limit = 5
@@ -19,10 +22,11 @@ final class Together {
     private var kept: [JointLine] = []
     private var sides: [JointSide] = []
     private(set) var sitting: Sitting? {
-        didSet { if sitting != oldValue { Sitting.save(sitting) } }
+        didSet { if sitting != oldValue { Sitting.save(sitting, in: defaults) } }
     }
 
     @ObservationIgnored private let container: ModelContainer?
+    @ObservationIgnored private let defaults: UserDefaults
     private var context: ModelContext? { container?.mainContext }
     /// The private store, for the owner's side and their Log.
     @ObservationIgnored private var mine: ModelContext?
@@ -30,10 +34,10 @@ final class Together {
     /// False if the joint store couldn't open. The rest of Lifeform still works.
     var isAvailable: Bool { container != nil }
 
-    private init() {
-        container = try? ModelContainer(for: JointPage.self, JointPerson.self, JointAnswer.self, JointLine.self,
-                                        configurations: ModelConfiguration("Together", cloudKitDatabase: .none))
-        sitting = Sitting.saved()
+    private init(container: ModelContainer?, defaults: UserDefaults) {
+        self.container = container
+        self.defaults = defaults
+        sitting = Sitting.saved(in: defaults)
         refresh()
     }
 

@@ -391,7 +391,7 @@ struct FormChangeView: View {
 
 struct ValuesEditor: View {
     @AppStorage(SettingsKey.values) private var values = ""
-    @State private var text = UserDefaults.standard.string(forKey: SettingsKey.values) ?? ""
+    @State private var text = Keeping.defaults.string(forKey: SettingsKey.values) ?? ""
 
     var body: some View {
         EditorSheet(title: "What I value", canSave: true) {
