@@ -19,21 +19,30 @@ struct QuestionCard: View {
     @State private var turn = 0
     @State private var answered = 0
     @State private var showsEarlier = false
+    /// Began without a part of life, so it's offered beside the small step.
+    @State private var offersArea: Bool
     /// How many answers there were when the question was last settled. Once
     /// it is, it doesn't change under someone who's writing.
     @State private var settledAt: Int?
 
+    init(note: Note, change: (() -> Void)? = nil, done: @escaping (_ needsCare: Bool) -> Void) {
+        _note = Bindable(wrappedValue: note)
+        self.change = change
+        self.done = done
+        _offersArea = State(initialValue: note.areas.isEmpty)
+    }
+
     private var isChoosing: Bool { settledAt != said.count && canChoose }
     /// The first question and "How did it go?" are always the same.
     private var canChoose: Bool {
-        guard ask != .want, ask != .how, note.pickedQuestion.isEmpty, note.draft.isEmpty, let last = said.last else { return false }
+        guard ask != .want, ask != .feel, ask != .how, note.pickedQuestion.isEmpty, note.draft.isEmpty, let last = said.last else { return false }
         return !Care.isNeeded(for: last.text) && Placer.unavailableReason == nil
     }
 
     private var ask: Ask { note.nextAsk }
     /// The picked one first, then the rest in order.
     private var questions: [String] {
-        let all = ask.questions
+        let all = ask == .feel ? Feeling.questions(for: note.text) : ask.questions
         guard all.contains(note.pickedQuestion) else { return all }
         return [note.pickedQuestion] + all.filter { $0 != note.pickedQuestion }
     }
@@ -106,7 +115,15 @@ struct QuestionCard: View {
                 .accessibilityAddTraits(.isHeader)
             AnswerField(text: $note.draft, dictation: dictation, compact: true)
                 .id(said.count)
-            if ask.isStep { AskAgainPicker(selection: $again) }
+            if ask.isStep {
+                AskAgainPicker(selection: $again)
+                if offersArea {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Which part of life is this? Leave it open if you like.").font(.lfCallout).foregroundStyle(.secondary)
+                        AreaPicker(selection: $note.areas)
+                    }
+                }
+            }
             buttons
         }
     }

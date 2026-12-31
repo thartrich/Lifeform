@@ -22,11 +22,22 @@ struct AnswerField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextEditor(text: $text)
+            // An editor alone takes all the height there is. The same words,
+            // unseen and with a line to spare, give it a size that grows.
+            Text(text + "\n ")
                 .font(.lfBody)
                 .lineSpacing(4)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: compact ? 56 : 140)
+                .padding(.horizontal, 5)
+                .padding(.vertical, firstLineInset)
+                .frame(maxWidth: .infinity, minHeight: compact ? 64 : 140, alignment: .topLeading)
+                .fixedSize(horizontal: false, vertical: true)
+                .hidden()
+                .overlay {
+                    TextEditor(text: $text)
+                        .font(.lfBody)
+                        .lineSpacing(4)
+                        .scrollContentBackground(.hidden)
+                }
                 .padding(12)
                 .padding(.trailing, compact ? 32 : 0)
                 .overlay(

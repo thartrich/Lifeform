@@ -333,7 +333,7 @@ struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button(Reminders.shared.isSet ? "Practice again" : "Begin") {
+        Button(Reminders.shared.isSet ? "Practice again" : Rhythm.saved.practiceTitle) {
             openWindow(id: "main")
             Reminders.shared.open(.practice)
         }

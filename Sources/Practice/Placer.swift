@@ -64,9 +64,14 @@ enum Placer {
         var miss: Miss
         do {
             let reply = try await ask(question(said, places: places, areas: areas, commitment: season?.commitment.trimmed ?? ""))
-            if var guess = Guess.read(reply, places: places, areas: areas) {
+            if var guess = Guess.read(reply, of: said, places: places, areas: areas) {
+                // A hard feeling said plainly gets a question, whatever the model made of it.
+                if Feeling.isMain(in: said), !Feeling.isGood(said), [.note, .activity, .page].contains(guess.place) {
+                    guess = Guess(place: .page, area: guess.area, isFeeling: true)
+                }
+                // No area is fine. The question comes first, and they can choose one later.
+                guess.isClear = guess.place == .page || guess.place == .note
                 if guess.place == .activity { guess.activityID = await activity(for: said) }
-                guess.isClear = guess.area != nil && (guess.place == .page || guess.place == .note)
                 return .success(guess)
             }
             miss = Miss(unreadable: reply)
@@ -82,20 +87,21 @@ enum Placer {
 
             Which one is the text about: \(areas.map(\.name).joined(separator: ", ")), or none? Answer with that one only.
             """)
-            return .success(Guess(place: .note, area: Guess.pick(reply, from: areas)))
+            return .success(Guess(place: .note, area: Feeling.pointsNowhere(said) ? nil : Guess.pick(reply, from: areas)))
         } catch {
             return .failure(miss.reason == .unreadable ? Miss(error) : miss)
         }
     }
 
     private static func question(_ said: String, places: [Place], areas: [Guess.Option], commitment: String) -> String {
-        var kinds = ["keep = something they want to start, reach, change or work on over time, such as a goal",
+        var kinds = ["feeling = says how they feel, such as stuck, tired or worried, more than what they want",
+                     "keep = something they want to start, reach, change or work on over time, such as a goal",
                      "note = something that happened, a passing thought or one small thing to do"]
         kinds.append("line = one lasting sentence for how a part of life should be")
         if places.contains(.form) { kinds.append("change = the commitment is too much, too little or no longer fits") }
-        kinds.append("activity = stuck, torn or unsure, and wants to work it out")
+        kinds.append("activity = torn between choices, and wants to work it out")
 
-        var examples = ["\"I'd like to start painting again\" is keep", "\"I should call my brother back\" is note", "\"Slow weekends, with the phone in a drawer\" is line"]
+        var examples = ["\"I'm worn out and I don't know why\" is feeling", "\"I'd like to start painting again\" is keep", "\"I should call my brother back\" is note", "\"Slow weekends, with the phone in a drawer\" is line"]
         if places.contains(.form) { examples.append("\"Every morning is too much right now\" is change") }
         examples.append("\"I can't decide what to say no to\" is activity")
 
@@ -110,9 +116,11 @@ enum Placer {
         \(commitment.isEmpty ? "" : "Commitment: \(commitment.prefix(200))\n")
         Text: \(said)
 
-        Always choose the closest place. Answer in two lines:
-        place: \(places.map(\.keyword).joined(separator: " or "))
-        area: the closest part of life from the list, or none
+        Always choose the closest place. Choose a part of life only when words in the text clearly point to it. \
+        A feeling alone could be about any part of life, so its area is none. Answer in three lines:
+        place: \(([Guess.feeling] + places.map(\.keyword)).joined(separator: " or "))
+        area: a part of life from the list, or none
+        clue: the words in the text that point to that part of life, copied exactly, or none
         """
     }
 

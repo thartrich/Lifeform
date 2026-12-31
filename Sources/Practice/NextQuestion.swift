@@ -32,10 +32,10 @@ struct NextQuestion: Equatable {
     }
 
     /// The words as the person wrote them, or nil when they didn't.
-    static func phrase(_ words: String, in answer: String) -> String? {
+    static func phrase(_ words: String, in answer: String, atLeast shortest: Int = 4) -> String? {
         let edges = CharacterSet(charactersIn: " \t*_\"“”'‘’`.,;:!?-•…")
         let wanted = plain(words).trimmingCharacters(in: edges)
-        guard wanted.count >= 4, wanted.count <= 90 else { return nil }
+        guard wanted.count >= shortest, wanted.count <= 90 else { return nil }
         // The same length as the answer, so a place in one is a place in the other.
         let text = plain(answer)
         guard text.count == answer.count else { return nil }

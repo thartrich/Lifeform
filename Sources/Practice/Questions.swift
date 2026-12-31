@@ -5,12 +5,14 @@ import Foundation
 ///
 /// This is the place to reword them. Apple Intelligence picks the one in each
 /// list that follows best, and without it the first is asked. "A different
-/// question" moves on to the next. All but the first list may follow a few of
-/// the person's own words, so they should read well after a quote. Pages keep the question that
-/// was asked, so changing one here leaves what's already written as it was.
+/// question" moves on to the next. All but the opening ones may follow a
+/// few of the person's own words, so they should read well after a quote.
+/// Pages keep the question that was asked, so changing one here leaves what's already written as it was.
 /// The raw names are saved, so they never change.
 enum Ask: String, Codable, CaseIterable {
     case want, behind, before, step, how, fit
+    /// These open instead when someone says how they feel.
+    case feel, eased, need
     /// What they want to remember, when they finish. It isn't asked in turn.
     case remember
 
@@ -22,6 +24,10 @@ enum Ask: String, Codable, CaseIterable {
         case .step: ["What small piece of this could you have this week?", "What's the smallest version that still counts?", "What could you do about that this week?"]
         case .how: ["How did it go?", "What did you notice?"]
         case .fit: ["What would fit a day like that?", "What would make it easier?", "What's the next small step?"]
+        // The first follows the feeling they named. See Feeling.swift.
+        case .feel: Feeling.questions(for: "")
+        case .eased: ["When did it last feel different?", "What helps, even a little?", "What have you tried so far?"]
+        case .need: ["What would you like instead?", "What do you need right now?", "What would make it lighter?"]
         case .remember: ["What do you want to remember from this?"]
         }
     }
@@ -30,13 +36,17 @@ enum Ask: String, Codable, CaseIterable {
     var isStep: Bool { self == .step || self == .fit }
 
     /// What they want, what's behind it, when they had it before, then one
-    /// small step. After that, how it went and what comes next, in turn.
+    /// small step. A feeling has its own three before the step. After that,
+    /// how it went and what comes next, in turn.
     static func next(after last: Ask?) -> Ask {
         switch last {
         case nil: .want
         case .want: .behind
         case .behind: .before
         case .before: .step
+        case .feel: .eased
+        case .eased: .need
+        case .need: .step
         case .step, .fit: .how
         case .how: .fit
         case .remember: .step

@@ -37,6 +37,8 @@ final class Note {
     var key: String = ""
     /// Made for a season's commitment, so it isn't something said on Today.
     var isFromSeason: Bool = false
+    /// Apple Intelligence read it as a feeling, so the questions start there.
+    var opensWithFeeling: Bool = false
 
     init(_ text: String, createdAt: Date = Date()) {
         self.text = text
@@ -64,7 +66,10 @@ extension Note {
         return since("Under way since", pageSince ?? createdAt)
     }
 
-    var nextAsk: Ask { Ask.next(after: said.last?.ask) }
+    var nextAsk: Ask {
+        if let last = said.last { return Ask.next(after: last.ask) }
+        return opensWithFeeling || Feeling.isMain(in: text) ? .feel : .want
+    }
 
     func keepGoing() {
         if keptAt == nil { keptAt = Date() }

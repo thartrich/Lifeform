@@ -48,6 +48,16 @@ enum Rhythm: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The button that opens the practice.
+    var practiceTitle: String {
+        switch self {
+        case .daily: "Today's practice"
+        case .weekly: "This week's practice"
+        case .monthly: "This month's practice"
+        case .own: "Practice"
+        }
+    }
+
     var closeTitle: String {
         switch self {
         case .daily: "Close the day"

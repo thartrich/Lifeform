@@ -69,7 +69,7 @@ struct PlaceCard: View {
     private var keepTitle: String {
         switch place {
         case .form, .activity: "Open it"
-        case .page: "Begin"
+        case .page: "Keep going"
         default: "Keep it"
         }
     }
@@ -77,8 +77,7 @@ struct PlaceCard: View {
     private var isReady: Bool {
         switch place {
         case nil: false
-        case .page: !areas.isEmpty
-        case .note, .form: true
+        case .page, .note, .form: true
         case .line: !lineAreas.isEmpty
         case .activity: activity != nil
         }
@@ -190,6 +189,7 @@ struct PlaceCard: View {
             if guess.place == .note || guess.place == .page, areas.isEmpty { areas = [area] }
         }
         if activity == nil { activity = suggested }
+        note.opensWithFeeling = guess.isFeeling
         if canSettle, guess.isClear, isReady {
             keep()
             return
@@ -227,7 +227,7 @@ struct PlaceCard: View {
     private func more(_ option: Place) -> some View {
         switch option {
         case .page:
-            under("Which part of life is it for?") { AreaPicker(selection: $areas) }
+            under("Which part of life is it for? You can choose later.") { AreaPicker(selection: $areas) }
         case .note:
             under("What is it about? Leave it open if you like.") { AreaPicker(selection: $areas) }
         case .line:

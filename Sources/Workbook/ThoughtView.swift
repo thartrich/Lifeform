@@ -43,10 +43,12 @@ struct ThoughtView: View {
                     step
                 }
                 if let promise { commitment(promise) }
+                // Near the top until there's one, so it isn't missed.
+                if note.areas.isEmpty, !note.isFromSeason { about }
                 if !worked.isEmpty { pages }
                 if !moments.isEmpty { story }
                 // A commitment's areas are chosen with its season.
-                if !note.isFromSeason { about }
+                if !note.isFromSeason, !note.areas.isEmpty { about }
                 next
             }
             .column()
@@ -82,7 +84,7 @@ struct ThoughtView: View {
                     .textSelection(.enabled)
                 Text(waiting).font(.lfCallout).foregroundStyle(.secondary)
                 WrapLayout(spacing: 10) {
-                    Button(note.said.isEmpty ? "Begin" : "Pick it up") { isAsking = true }
+                    Button(note.said.isEmpty ? "See the first question" : "Pick it up") { isAsking = true }
                         .buttonStyle(InkButtonStyle(isSmall: true))
                     if !note.step.isEmpty {
                         if nextIntention == note.step {

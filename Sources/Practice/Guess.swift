@@ -8,6 +8,8 @@ struct Guess: Equatable {
     var activityID: String?
     /// Clear enough to go there without asking. It can still be changed.
     var isClear = false
+    /// It says how they feel more than what they want.
+    var isFeeling = false
 
     /// A name the model can answer with, and what it stands for here.
     struct Option {
@@ -17,16 +19,24 @@ struct Guess: Equatable {
 
     /// Reads the model's short lines. nil when they don't name a place that's
     /// on offer.
-    static func read(_ reply: String, places: [Place], areas: [Option]) -> Guess? {
+    ///
+    /// A part of life only counts with a clue: words of theirs that point to it
+    /// and say more than how they feel. Without one the area stays open.
+    static func read(_ reply: String, of words: String, places: [Place], areas: [Option]) -> Guess? {
         // Without a "place" line, only the first line counts: a longer answer
         // may use the same words to say something else.
         let first = reply.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         let said = value(of: "place", in: reply) ?? (first.count <= 40 ? first : "")
-        guard let word = tokens(said).first(where: { word in places.contains { $0.keyword == word } }),
-              let place = places.first(where: { $0.keyword == word }) else { return nil }
+        guard let word = tokens(said).first(where: { word in word == feeling || places.contains { $0.keyword == word } }),
+              let place = word == feeling ? .page : places.first(where: { $0.keyword == word }) else { return nil }
+        let clue = value(of: "clue", in: reply).flatMap { NextQuestion.phrase($0, in: words, atLeast: 2) }
         let area = value(of: "area", in: reply).flatMap { pick($0, from: areas) }
-        return Guess(place: place, area: [.page, .note, .line].contains(place) ? area : nil)
+        let isPointed = clue.map { !Feeling.pointsNowhere($0) } ?? false
+        return Guess(place: place, area: isPointed && [.page, .note, .line].contains(place) ? area : nil, isFeeling: word == feeling)
     }
+
+    /// The word the model answers with for a feeling, which gets a page.
+    static let feeling = "feeling"
 
     /// The option an answer names: exactly, or as whole words in a few more.
     static func pick(_ reply: String, from options: [Option]) -> String? {

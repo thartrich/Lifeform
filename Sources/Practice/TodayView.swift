@@ -68,8 +68,9 @@ struct TodayView: View {
                     greeting
                     if showsCare { CareCard { showsCare = false } }
                     if let waiting { card(waiting) } else if let asking { questions(asking) } else { field }
-                    practice.simultaneousGesture(leave)
+                    // One thing at a time: the rest waits while a thought is open.
                     if waiting == nil, asking == nil {
+                        practice.simultaneousGesture(leave)
                         if let ready { pickUp(ready) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
                     }
                 }
@@ -282,7 +283,7 @@ struct TodayView: View {
 
     // MARK: The practice
 
-    /// Begin, or what's set in motion, with the season beside it.
+    /// The practice, or what's set in motion, with the season beside it.
     private var practice: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
@@ -311,10 +312,10 @@ struct TodayView: View {
             if entry.isClosed {
                 if entry.intention.isEmpty { Text(rhythm.closedTitle).font(.lfCallout).foregroundStyle(.secondary) }
             } else {
-                Button(rhythm.closeTitle) { AppState.shared.sheet = .close }.buttonStyle(.ink)
+                Button(rhythm.closeTitle) { AppState.shared.sheet = .close }.buttonStyle(OutlineButtonStyle(isSmall: true))
             }
         } else {
-            Button("Begin") { AppState.shared.sheet = .practice }.buttonStyle(.ink)
+            Button(rhythm.practiceTitle) { AppState.shared.sheet = .practice }.buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
 
