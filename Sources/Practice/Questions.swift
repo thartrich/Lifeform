@@ -17,6 +17,9 @@ enum Ask: String, Codable, CaseIterable {
     case remember
     /// About a habit that's growing. It isn't asked in turn either.
     case habit
+    /// Carried for a day in the guided month. Those have a file of their own,
+    /// and an answer leaves the page's own questions where they were.
+    case month
 
     var questions: [String] {
         switch self {
@@ -32,6 +35,7 @@ enum Ask: String, Codable, CaseIterable {
         case .need: ["What would you like instead?", "What do you need right now?", "What would make it lighter?"]
         case .habit: ["Does it happen without thinking?"]
         case .remember: ["What do you want to remember from this?"]
+        case .month: ["What are you looking forward to today?"]
         }
     }
 
@@ -52,7 +56,7 @@ enum Ask: String, Codable, CaseIterable {
         case .need: .step
         case .step, .fit: .how
         case .how, .habit: .fit
-        case .remember: .step
+        case .remember, .month: .step
         }
     }
 

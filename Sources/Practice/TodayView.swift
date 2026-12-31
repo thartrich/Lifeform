@@ -77,7 +77,7 @@ struct TodayView: View {
                         if let growing { HabitLine(note: growing).simultaneousGesture(leave) }
                         if let joint, ready == nil || (Together.shared.side(of: joint)?.askAt ?? .distantFuture) < (ready?.nextDay ?? .distantFuture) {
                             JointPickUpCard(page: joint)
-                        } else if let ready { pickUp(ready) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
+                        } else if let ready { pickUp(ready) } else if let month = MonthStore.shared.month { monthCard(month) } else if let suggestion { moment(suggestion).simultaneousGesture(leave) }
                     }
                 }
                 .frame(maxWidth: 620)
@@ -95,6 +95,7 @@ struct TodayView: View {
             .onChange(of: scenePhase) { _, phase in 
                 guard phase == .active else { return }
                 looks += 1
+                MonthStore.shared.seen()
                 forgetOldTap()
             }
             #if os(iOS)
@@ -174,6 +175,13 @@ struct TodayView: View {
                 if let reason = Placer.unavailableReason { off(reason) }
             }
             .id(looks)
+            if MonthStore.shared.hasLeft, kept == nil {
+                Text(MonthWords.left)
+                    .font(.lfCallout)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let kept {
                 HStack(spacing: 12) {
                     Text(kept.message).foregroundStyle(.secondary)
@@ -198,9 +206,11 @@ struct TodayView: View {
                 .font(.lfCallout)
             }
         }
+        .onDisappear { MonthStore.shared.hasLeft = false }
         .onChange(of: text) {
             guard !text.isEmpty else { return }
             kept = nil
+            MonthStore.shared.hasLeft = false
             Placer.prepare()
         }
     }
@@ -350,6 +360,17 @@ struct TodayView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens Season")
+    }
+
+    // MARK: The guided month
+
+    private func monthCard(_ month: Month) -> some View {
+        MonthCard(month: month, notes: notes, pages: pages, season: season) { openedActivity = $0 } ask: { note in
+            kept = nil
+            withAnimation { state.asking = note.persistentModelID }
+        } needsCare: {
+            showsCare = true
+        }
     }
 
     // MARK: If you have a moment

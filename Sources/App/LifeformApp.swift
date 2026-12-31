@@ -229,6 +229,9 @@ struct RootView: View {
         case .setup: WelcomeView(mode: .setup)
         case .tryAsNew: WelcomeView(mode: .tryAsNew)
         case .tour: TourView()
+        case .monthOpening: MonthOpeningView()
+        case .month: MonthView()
+        case .monthEnd: MonthEndView()
         case .practice: PracticeView()
         case .close: CurrentCloseView()
         }

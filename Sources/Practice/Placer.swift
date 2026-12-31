@@ -135,6 +135,16 @@ enum Placer {
         return NextQuestion.read(reply, answer: answer, questions: questions.count)
     }
 
+    /// Where a guided month starts from, or nil when it can't tell.
+    @MainActor
+    static func begin(_ words: String) async -> MonthReading? {
+        let store = AreaStore.shared
+        let areas = store.all.map { Guess.Option(id: $0, name: store.name(of: $0)) }
+        let said = String(words.prefix(1_000))
+        guard let reply = try? await ask(MonthReading.prompt(said, areas: areas.map(\.name))) else { return nil }
+        return MonthReading.read(reply, of: said, areas: areas)
+    }
+
     /// The activity that fits best, or nil to let them choose.
     @MainActor
     private static func activity(for said: String) async -> String? {

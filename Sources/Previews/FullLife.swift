@@ -58,7 +58,7 @@ final class FullLife {
             SettingsKey.onboarded: true, SettingsKey.introSeen: true,
             SettingsKey.values: "Finishing things. Being useful to someone by the end of the day.",
             SettingsKey.rhythm: Rhythm.daily.rawValue, SettingsKey.frequency: Frequency.never.rawValue,
-            SettingsKey.nextIntention: "", SettingsKey.todayDraft: "", SettingsKey.suggestionsQuietUntil: 0.0,
+            SettingsKey.nextIntention: "", SettingsKey.todayDraft: "", SettingsKey.monthDraft: "", SettingsKey.monthStepDraft: "", SettingsKey.suggestionsQuietUntil: 0.0,
             SettingsKey.principlesPerDay: 2, SettingsKey.setWeekday: 2, SettingsKey.lookBackWeekday: 1, SettingsKey.notifyWeekday: 2,
             SettingsKey.showsWords: true, SettingsKey.reminderHour: 7, SettingsKey.reminderMinute: 30,
             SettingsKey.lookBackHour: 21, SettingsKey.lookBackMinute: 0,

@@ -68,6 +68,8 @@ enum AppSheet: String, Identifiable {
     case intro, setup, tryAsNew
     /// Three months of an invented person.
     case tour
+    /// The guided month: its opening, the whole of it, and its last page.
+    case monthOpening, month, monthEnd
     var id: String { rawValue }
 }
 
@@ -293,7 +295,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let kinds: [ReminderPlan.Kind] = [.set, .carry, .close, .quiet]
         let pending = await center.pendingNotificationRequests().map(\.identifier)
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { id in
-            id.hasPrefix(Self.pagePrefix) || kinds.contains { id.hasPrefix($0.rawValue + "-") }
+            id.hasPrefix(Self.pagePrefix) || id.hasPrefix(Self.monthPrefix) || kinds.contains { id.hasPrefix($0.rawValue + "-") }
         })
         let plan = currentPlan
         let regular = plan.regular
@@ -302,8 +304,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             guard !isHeld else { return }
             let page = carried[index]
             let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: note.date)
-            let request = UNNotificationRequest(identifier: (page == nil ? note.kind.rawValue + "-" : Self.pagePrefix) + Self.dayKey(note.date),
-                                                content: page.map { content(for: $0) } ?? content(for: note),
+            let question = page == nil ? monthQuestion(for: note) : nil
+            let prefix = page != nil ? Self.pagePrefix : (question != nil ? Self.monthPrefix : note.kind.rawValue + "-")
+            let request = UNNotificationRequest(identifier: prefix + Self.dayKey(note.date),
+                                                content: page.map { content(for: $0) } ?? question.map { content(asking: $0) } ?? content(for: note),
                                                 trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
             try? await center.add(request)
         }
@@ -312,6 +316,24 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     // MARK: Something to pick up
 
     private static let pagePrefix = "page-"
+    private static let monthPrefix = "month-"
+
+    /// In a guided month, the day's question takes the place of the usual
+    /// words. It never adds a reminder. A growing habit keeps its turn.
+    private func monthQuestion(for note: ReminderPlan.Note) -> String? {
+        guard note.kind == .set || note.kind == .carry, defaults.bool(forKey: SettingsKey.showsWords),
+              MonthStore.shared.month != nil, habitWords(on: note.date) == nil else { return nil }
+        let notes = (try? container?.mainContext.fetch(FetchDescriptor<Note>())) ?? []
+        return MonthStore.shared.question(on: note.date, in: notes)
+    }
+
+    private func content(asking question: String) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.sound = .default
+        content.title = "Something to carry"
+        content.body = question
+        return content
+    }
 
     /// Something with a day to be asked about, private or joint.
     private struct Waiting {
@@ -478,8 +500,11 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         } else {
             // This is the Mac's note for the day, so a page can take its place.
             let page = carriedPages(in: [.init(kind: .set, date: Date().addingTimeInterval(1))])[0]
-            let request = UNNotificationRequest(identifier: (page == nil ? "unlock-" : Self.pagePrefix) + Self.dayKey(Date()),
-                                                content: page.map { content(for: $0) } ?? content(for: .init(kind: .set, date: Date())),
+            let note = ReminderPlan.Note(kind: .set, date: Date())
+            let question = page == nil ? monthQuestion(for: note) : nil
+            let prefix = page != nil ? Self.pagePrefix : (question != nil ? Self.monthPrefix : "unlock-")
+            let request = UNNotificationRequest(identifier: prefix + Self.dayKey(Date()),
+                                                content: page.map { content(for: $0) } ?? question.map { content(asking: $0) } ?? content(for: note),
                                                 trigger: nil)
             try? await center.add(request)
         }
@@ -517,7 +542,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         case ReminderPlan.Kind.quiet.rawValue:
             AppState.shared.section = .season
             showWindow()
-        case ReminderPlan.Kind.carry.rawValue:
+        case ReminderPlan.Kind.carry.rawValue, "month":
             AppState.shared.section = .today
             showWindow()
         default:

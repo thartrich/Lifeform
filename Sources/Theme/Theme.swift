@@ -347,7 +347,7 @@ struct CardGroup<Content: View>: View {
 /// One choice in a short list, outlined in teal when it's picked.
 struct ChoiceRow: View {
     let title: String
-    let detail: String
+    var detail = ""
     let isOn: Bool
     let action: () -> Void
 
@@ -356,10 +356,12 @@ struct ChoiceRow: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.lfBodyMedium)
-                    Text(detail)
-                        .font(.lfCallout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.lfCallout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
                 Spacer(minLength: 12)
                 if isOn { Image(systemName: "checkmark").fontWeight(.medium).foregroundStyle(Theme.tealLabel) }

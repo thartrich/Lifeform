@@ -48,6 +48,7 @@ struct SettingsView: View {
                     if !Keeping.isFullView, rhythm != .own && frequency.isRegular { macSection }
                     #endif
                     practiceSection
+                    monthSection
                     intelligenceSection
                     welcomeSection
                     #if DEBUG
@@ -230,6 +231,18 @@ struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            }
+        }
+    }
+
+    /// Offered to anyone, and quiet about it.
+    private var monthSection: some View {
+        let hasMonth = MonthStore.shared.month != nil
+        return section("A guided month", footer: hasMonth
+                       ? "You can change its pace or leave it from there. Everything you've written stays."
+                       : "One small question at a time for a month or so, each picking up from what you say. It uses what you've already done and sets your rhythm and reminders while it lasts.") {
+            CardGroup {
+                if hasMonth { welcomeRow("See your month", .month) } else { welcomeRow("Begin a guided month", .monthOpening) }
             }
         }
     }

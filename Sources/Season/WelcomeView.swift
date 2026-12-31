@@ -146,13 +146,13 @@ struct IntroView: View {
         default:
             VStack(alignment: .leading, spacing: 20) {
                 Text("What to do first").eyebrow()
-                IntroHeadline("Start with three things.")
+                IntroHeadline("Start with one question.")
                 VStack(alignment: .leading, spacing: 28) {
-                    IntroRow(title: "Say what you live by",
-                             detail: "What you value, and a principle or two in your own words.") { Text("1") }
-                    IntroRow(title: "Name your season",
-                             detail: "This time in your life, and one commitment for it.") { Text("2") }
-                    IntroRow(title: "Choose your rhythm",
+                    IntroRow(title: "Say what you'd like to be different",
+                             detail: "A few words is plenty.") { Text("1") }
+                    IntroRow(title: "Find what you live by",
+                             detail: "A principle or two in your own words, and a season to live them in.") { Text("2") }
+                    IntroRow(title: "Go at your own pace",
                              detail: "Daily, weekly, monthly or in your own time.") { Text("3") }
                 }
                 .padding(.top, 12)
@@ -233,15 +233,20 @@ struct IntroRow<Mark: View>: View {
     }
 }
 
-/// The questions: your name and photo, what you value, a principle you live by, the season you're
+/// The questions: your name and photo, then what you'd like to be different a
+/// month from now, with a guided month if you want one. That's all for anyone
+/// who says yes. Anyone else goes on to what you value, a principle you live by, the season you're
 /// in, your rhythm, then how often to be notified. A person without principles picks a few words to start
 /// from, or answers three short questions. The lines are always theirs.
 /// Every question can be left empty and answered later.
 struct WelcomeQuestions: View {
     let mode: WelcomeMode
 
-    private enum Step {
-        case you, values
+    private enum Step: Hashable {
+        case you
+        /// What they'd like to be different, and whether to stay with it.
+        case month(MonthOpeningStep)
+        case values
         /// Words to pick from.
         case pick
         /// Finding a principle: a time it was true, what mattered, the words.
@@ -250,15 +255,25 @@ struct WelcomeQuestions: View {
         case principles
         case season, rhythm, notifications
 
-        /// Which of the five dots it belongs to.
+        /// Which dot it belongs to, after the opening.
         var part: Int {
             switch self {
-            case .you: 0
-            case .values: 1
-            case .pick, .moment, .heart, .words, .principles: 2
-            case .season: 3
-            case .rhythm, .notifications: 4
+            case .you, .month, .values: 0
+            case .pick, .moment, .heart, .words, .principles: 1
+            case .season: 2
+            case .rhythm, .notifications: 3
             }
+        }
+    }
+
+    /// The name, then the opening of a month. Going through setup again leaves
+    /// that to Settings.
+    private var dots: (current: Int, total: Int) {
+        guard mode != .setup else { return (step == .you ? 0 : step.part + 1, 5) }
+        switch step {
+        case .you: return (0, 4)
+        case .month(let opening): return ((MonthOpeningStep.allCases.firstIndex(of: opening) ?? 0) + 1, 4)
+        default: return (step.part, 4)
         }
     }
 
@@ -279,6 +294,8 @@ struct WelcomeQuestions: View {
     /// nil until they choose, so it follows the rhythm they pick.
     @State private var pickedFrequency: Frequency?
     @State private var draft = SeasonDraft()
+    @State private var month = MonthDraft()
+    @State private var showsCare = false
 
     @State private var picks = PrinciplePicks()
     @State private var guide = PrincipleGuide()
@@ -331,7 +348,14 @@ struct WelcomeQuestions: View {
 
     @ViewBuilder
     private var content: some View {
+        if showsCare { CareCard(close: later) } else { questions }
+    }
+
+    @ViewBuilder
+    private var questions: some View {
         switch step {
+        case .month(let opening):
+            MonthOpeningPage(step: opening, draft: $month, name: profile.name, dictation: dictation)
         case .you:
             page("You", "What should Lifeform call you?",
                  detail: "Your name and a photo, if you like. They're kept with the app on this device.") {
@@ -339,7 +363,7 @@ struct WelcomeQuestions: View {
                 PhotoField(name: profile.name, photo: $profile.photo)
             }
         case .values:
-            page("What matters", "What do you value, in a sentence or two?") {
+            page("What matters", month.answer == .notNow ? "That's fine. What do you value, in a sentence or two?" : "What do you value, in a sentence or two?") {
                 AnswerField(text: $values, dictation: dictation)
             }
         case .pick:
@@ -469,14 +493,11 @@ struct WelcomeQuestions: View {
     private var topBar: some View {
         VStack(spacing: 6) {
             HStack {
-                Button("Later", systemImage: "xmark") {
-                    if mode == .first { onboarded = true }
-                    dismiss()
-                }
+                Button("Later", systemImage: "xmark", action: later)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 Spacer()
-                ProgressDots(current: step.part, total: 5)
+                ProgressDots(current: dots.current, total: dots.total)
                 Spacer()
                 Color.clear.frame(width: 24, height: 24)
             }
@@ -489,13 +510,23 @@ struct WelcomeQuestions: View {
         .padding()
     }
 
+    /// Whatever they said about the month from now is kept.
+    private func later() {
+        dictation.release()
+        if mode == .first {
+            MonthStore.keep(month, in: context)
+            onboarded = true
+        }
+        dismiss()
+    }
+
     // MARK: Moving through
 
     private var isFindingPrinciple: Bool { step == .moment || step == .heart || step == .words }
 
     private var bottomBar: some View {
         HStack(spacing: 20) {
-            if step != .you {
+            if step != .you, !showsCare {
                 Button("Back", action: back)
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
@@ -506,15 +537,36 @@ struct WelcomeQuestions: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.tealLabel)
             }
-            Button(nextTitle, action: next)
-                .buttonStyle(.ink)
-                .disabled(step == .words && !guide.canSave)
+            if step == .month(.wish), month.words.trimmed.isEmpty {
+                Button(MonthWords.unsure, action: next)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.tealLabel)
+            }
+            if !showsCare {
+                Button(nextTitle, action: next)
+                    .buttonStyle(.ink)
+                    .disabled(!canGoOn)
+            }
         }
         .padding()
     }
 
+    private var canGoOn: Bool {
+        switch step {
+        case .words: guide.canSave
+        case .month(let opening): month.canLeave(opening)
+        default: true
+        }
+    }
+
+    private var isStayingAMonth: Bool {
+        if case .yes = month.answer { return true }
+        return false
+    }
+
     private var nextTitle: String {
         switch step {
+        case .month(.offer): isStayingAMonth ? "Begin" : "Next"
         case .pick: picks.isEmpty ? "Next" : (picks.names.count == 1 ? "Keep it" : "Keep them")
         case .words: "Keep it"
         case .notifications: mode == .setup ? "Done" : (draft.isEmpty ? "Start" : "Start the season")
@@ -527,7 +579,18 @@ struct WelcomeQuestions: View {
 
     private func next() {
         switch step {
-        case .you: go(to: .values)
+        case .you: go(to: mode == .setup ? .values : .month(.wish))
+        case .month(let opening):
+            dictation.release()
+            guard !month.needsCare else {
+                showsCare = true
+                return
+            }
+            switch opening {
+            case .wish: go(to: .month(.question))
+            case .question: go(to: .month(.offer))
+            case .offer: if isStayingAMonth { beginMonth() } else { go(to: .values) }
+            }
         case .values: go(to: store.all.isEmpty ? .pick : .principles)
         case .pick:
             picks.save(to: store)
@@ -549,7 +612,10 @@ struct WelcomeQuestions: View {
     private func back() {
         switch step {
         case .you: break
-        case .values: go(to: .you)
+        case .month(.wish): go(to: .you)
+        case .month(.question): go(to: .month(.wish))
+        case .month(.offer): go(to: .month(.question))
+        case .values: go(to: mode == .setup ? .you : .month(.offer))
         case .pick: go(to: store.all.isEmpty ? .values : .principles)
         case .moment: go(to: .pick)
         case .heart: go(to: .moment)
@@ -566,6 +632,19 @@ struct WelcomeQuestions: View {
         step = next
     }
 
+    /// The rest of setup comes later, once there's something to say.
+    private func beginMonth() {
+        dictation.release()
+        guard mode != .tryAsNew else {
+            dismiss()
+            return
+        }
+        ProfileStore.shared.save(profile)
+        onboarded = true
+        MonthStore.shared.begin(month, isFirst: true, in: context)
+        dismiss()
+    }
+
     private func finish() {
         dictation.release()
         guard mode != .tryAsNew else {
@@ -573,6 +652,7 @@ struct WelcomeQuestions: View {
             return
         }
         ProfileStore.shared.save(profile)
+        if mode == .first { MonthStore.keep(month, in: context) }
         savedValues = values.trimmed
         savedRhythm = rhythm
         if mode == .setup, let openSeason {
