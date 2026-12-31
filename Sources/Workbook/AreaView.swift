@@ -1,10 +1,13 @@
 import SwiftData
 import SwiftUI
 
-/// One part of a life: its line, the days that touched it and what was made
-/// for it. A section appears once there's something to put in it.
+/// One part of a life: its line and how close it feels, then what's under way,
+/// something to try, and so far. A section appears once there's something to
+/// put in it.
 struct AreaView: View {
     let area: String
+    /// It's what Life shows, not a page opened on top.
+    let isFront: Bool
 
     @Query(sort: \Entry.date, order: .reverse) private var entries: [Entry]
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
@@ -21,13 +24,18 @@ struct AreaView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var designing = false
+    @State private var arranging = false
 
-    init(area: String) {
+    init(area: String, isFront: Bool = false) {
         self.area = area
+        self.isFront = isFront
         _beganOpen = State(initialValue: LifeLines.shared.line(for: area).trimmed.isEmpty)
     }
 
     private var name: String { areas.name(of: area) }
+    /// With one part, this page is the whole of Life, so what belongs to no
+    /// part is here too.
+    private var isOnly: Bool { isFront && areas.all.count == 1 }
     private var season: Season? { seasons.first { $0.endedAt == nil } }
     private var touched: [LogItem] { LogItem.all(entries, notes.filter { !$0.isUnderway && !$0.isResting && !$0.isMilestone }).filter { $0.areas.contains(area) } }
     /// The commitment's page, which This season already shows.
@@ -35,55 +43,73 @@ struct AreaView: View {
         guard let season, season.areas.contains(area) else { return nil }
         return SeasonPage.page(of: season, in: notes)
     }
-    private var underway: [Note] { notes.filter { $0.isUnderway && $0.areas.contains(area) && $0.key != promise?.key } }
+    private func isHere(_ note: Note) -> Bool { note.areas.contains(area) || (isOnly && note.hasNoPart) }
+    private var underway: [Note] { notes.filter { $0.isUnderway && isHere($0) && $0.key != promise?.key } }
+    private var begun: [WorkbookPage] { pages.filter { $0.keptAt == nil && ($0.activity.area == area || (isOnly && $0.hasNoPart)) } }
+    private var shared: [JointPage] {
+        guard Together.shared.isAvailable else { return [] }
+        return isOnly ? Together.shared.pages : Together.shared.pages(in: area)
+    }
     private var milestones: [Note] { notes.filter { $0.isMilestone && $0.areas.contains(area) }.sorted { $0.day > $1.day } }
     private var yours: [Note] { notes.filter { !$0.yours.isEmpty && $0.areas.contains(area) } }
-    private var resting: [Note] { notes.filter { $0.isResting && $0.areas.contains(area) } }
+    private var resting: [Note] { notes.filter { $0.isResting && isHere($0) } }
     private var kept: [WorkbookPage] { pages.filter { $0.keptAt != nil && $0.activity.area == area } }
+    private var hasPast: Bool { !milestones.isEmpty || !yours.isEmpty || !kept.isEmpty || !touched.isEmpty || !resting.isEmpty }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
-                Text(name).font(.lfDisplay).foregroundStyle(Theme.area(area).label)
-                VStack(spacing: 24) {
-                    LifeWheel(lit: area).frame(maxWidth: 300)
+            VStack(alignment: .leading, spacing: 44) {
+                VStack(alignment: .leading, spacing: 24) {
+                    Text(name).font(.lfDisplay).foregroundStyle(Theme.area(area).label)
+                    if areas.aside.contains(area) { setAside }
+                    VStack(alignment: .leading, spacing: 14) {
+                        if beganOpen {
+                            Text("What do you want this part of your life to be?")
+                                .font(.lfTitle3)
+                                .lineSpacing(3)
+                        }
+                        line
+                    }
                     ClosenessSlider(area: area)
                 }
-                .frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 14) {
-                    if beganOpen {
-                        Text("What do you want this part of your life to be?")
-                            .font(.lfTitle3)
-                            .lineSpacing(3)
-                    }
-                    line
-                }
-                if let season { thisSeason(season) }
-                if !milestones.isEmpty { marked }
-                if !yours.isEmpty { YoursNow(notes: yours, opens: true) }
-                if !underway.isEmpty { pages("Under way", underway) }
-                if Together.shared.isAvailable { together }
-                if !touched.isEmpty { lately }
-                if !resting.isEmpty { pages("Resting", resting) }
-                if !kept.isEmpty { workbook }
+                current
                 if !ideas.isEmpty { activities }
+                if hasPast { soFar }
+                if isOnly, !areas.aside.isEmpty { AsideParts() }
             }
             .column()
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .background(Paper())
+        #if os(macOS)
         .navigationTitle(name)
-        #if os(iOS)
+        #else
+        // The parts are in a row above it there, or its name is on the page.
+        .navigationTitle(isFront ? "Life" : name)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Rename", systemImage: "pencil") {
-                    newName = name
-                    renaming = true
+                Menu {
+                    Button("Rename…", systemImage: "pencil") {
+                        newName = name
+                        renaming = true
+                    }
+                    if areas.aside.contains(area) {
+                        Button("Bring back", systemImage: "arrow.uturn.backward") { areas.bringBack(area) }
+                    } else if areas.all.count > 1 {
+                        Button("Set aside", systemImage: "tray.and.arrow.down") {
+                            AppState.shared.openLife(nil)
+                            areas.setAside(area)
+                        }
+                    }
+                    Button("Add or reorder parts…", systemImage: "arrow.up.arrow.down") { arranging = true }
+                } label: {
+                    Label("More", systemImage: "ellipsis")
                 }
-                .help("Rename this area")
+                .menuIndicator(.hidden)
+                .help("Rename, set aside or reorder")
             }
         }
         .alert("Rename \(name)", isPresented: $renaming) {
@@ -94,7 +120,66 @@ struct AreaView: View {
             Text("Everything you've kept for it stays with it.")
         }
         .sheet(item: $opened) { ActivityView(start: $0) }
+        .sheet(isPresented: $arranging) { PartsView() }
         .modifier(DesignTogether(isPresented: $designing, areas: [area]))
+    }
+
+    private var setAside: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Set aside. Everything in it is kept.").font(.lfBody).foregroundStyle(.secondary)
+            Button("Bring it back") { areas.bringBack(area) }.buttonStyle(OutlineButtonStyle(isSmall: true))
+        }
+    }
+
+    // MARK: Under way
+
+    private var hasCurrent: Bool {
+        season?.areas.contains(area) == true || season?.resting.contains(area) == true || !underway.isEmpty || !shared.isEmpty || !begun.isEmpty
+    }
+
+    /// The commitment, their pages, the ones they share and any activity
+    /// they've begun, all in one place.
+    @ViewBuilder
+    private var current: some View {
+        if hasCurrent || Together.shared.isAvailable {
+            section("Under way") {
+                if let season { thisSeason(season) }
+                ForEach(underway) { note in
+                    NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }.buttonStyle(.plain)
+                }
+                ForEach(shared) { page in
+                    NavigationLink(value: LifeStop.joint(page.key)) { JointRow(page: page) }.buttonStyle(.plain)
+                }
+                ForEach(begun) { page in
+                    Button { opened = ActivityStart(activity: page.activity, page: page) } label: { PageCard(page: page) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Pick it up again")
+                }
+                if !hasCurrent {
+                    Text("Nothing yet. Say what's on your mind on Today, or try something below.")
+                        .font(.lfBody)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(3)
+                }
+                // Someone joins one page here, never the area itself.
+                if Together.shared.isAvailable {
+                    Button("Design something together") { designing = true }.buttonStyle(OutlineButtonStyle(isSmall: true)).padding(.top, 4)
+                }
+            }
+        }
+    }
+
+    // MARK: So far
+
+    private var soFar: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text("So far").font(.lfTitle3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            if !milestones.isEmpty { marked }
+            if !yours.isEmpty { YoursNow(notes: yours, opens: true) }
+            if !kept.isEmpty { made }
+            if !touched.isEmpty { lately }
+            if !resting.isEmpty { pages("Resting", resting) }
+        }
     }
 
     private var line: some View {
@@ -115,32 +200,28 @@ struct AreaView: View {
     @ViewBuilder
     private func thisSeason(_ season: Season) -> some View {
         if season.areas.contains(area) {
-            section("This season") {
-                Group {
-                    if let promise {
-                        NavigationLink(value: LifeStop.log(.note(promise))) { seasonCard(season, step: promise.step) }
-                    } else {
-                        Button { AppState.shared.section = .season } label: { seasonCard(season, step: "") }
-                    }
+            Group {
+                if let promise {
+                    NavigationLink(value: LifeStop.log(.note(promise))) { seasonCard(season, step: promise.step) }
+                } else {
+                    Button { AppState.shared.section = .season } label: { seasonCard(season, step: "") }
                 }
-                .buttonStyle(.plain)
             }
+            .buttonStyle(.plain)
         } else if season.resting.contains(area) {
-            section("This season") {
-                Text("Resting, because you chose to let it.").font(.lfBody)
-                Button("Bring it back") {
-                    season.resting.removeAll { $0 == area }
-                    try? context.save()
-                }
-                .buttonStyle(OutlineButtonStyle(isSmall: true))
+            Text("Resting this season, because you chose to let it.").font(.lfBody)
+            Button("Stop resting it") {
+                season.resting.removeAll { $0 == area }
+                try? context.save()
             }
+            .buttonStyle(OutlineButtonStyle(isSmall: true))
         }
     }
 
     /// A short list. The petal doesn't fill by itself, because how close this
     /// part of life feels is only the person's to say.
     private var marked: some View {
-        section("Milestones") {
+        group("Milestones") {
             MilestoneList(notes: Array(milestones.prefix(3)), showsArea: false)
             if milestones.count > 3 {
                 Button("See all in Log") { AppState.shared.openLog(area, milestones: true) }
@@ -156,7 +237,7 @@ struct AreaView: View {
                 Text(season.commitment.isEmpty ? season.title : season.commitment)
                     .font(.lfTitle3)
                     .lineSpacing(3)
-                Text(season.commitment.isEmpty ? season.span : season.title)
+                Text(season.commitment.isEmpty ? season.span : "This season's commitment")
                     .font(.lfCallout)
                     .foregroundStyle(.secondary)
                 if !step.isEmpty { Text("Next: \(step)").font(.lfCallout).foregroundStyle(.secondary) }
@@ -172,7 +253,7 @@ struct AreaView: View {
     }
 
     private func pages(_ title: String, _ notes: [Note]) -> some View {
-        section(title) {
+        group(title) {
             ForEach(notes) { note in
                 NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }
                     .buttonStyle(.plain)
@@ -180,19 +261,8 @@ struct AreaView: View {
         }
     }
 
-    /// Someone joins one page here, never the area itself.
-    private var together: some View {
-        section("Together") {
-            ForEach(Together.shared.pages(in: area)) { page in
-                NavigationLink(value: LifeStop.joint(page.key)) { JointRow(page: page) }
-                    .buttonStyle(.plain)
-            }
-            Button("Design something together") { designing = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
-        }
-    }
-
     private var lately: some View {
-        section("Lately") {
+        group("Lately") {
             VStack(spacing: 0) {
                 ForEach(touched.prefix(3)) { item in
                     NavigationLink(value: LifeStop.log(item)) {
@@ -212,8 +282,8 @@ struct AreaView: View {
         }
     }
 
-    private var workbook: some View {
-        section("From your workbook") {
+    private var made: some View {
+        group("Pages you've made") {
             ForEach(kept) { page in
                 NavigationLink(value: LifeStop.page(page)) { PageCard(page: page) }
                     .buttonStyle(.plain)
@@ -241,16 +311,24 @@ struct AreaView: View {
                 }
             }
             if !beganOpen {
-                Button("More in Workbook") { AppState.shared.openWorkbook(area) }
+                NavigationLink("All activities", value: LifeStop.activities)
                     .buttonStyle(.outline)
                     .padding(.top, 4)
             }
         }
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    /// Smaller than a section, for what's inside So far.
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).eyebrow().padding(.bottom, 2)
+            content()
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.lfTitle3.weight(.bold)).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
             content()
         }
     }

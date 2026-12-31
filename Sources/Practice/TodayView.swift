@@ -277,7 +277,7 @@ struct TodayView: View {
             openedActivity = ActivityStart(activity: activity, firstCard: note.text) {
                 context.delete(note)
                 try? context.save()
-                kept = Kept(message: "On a page in your Workbook.")
+                kept = Kept(message: "On a page in All activities, in Life.")
                 place = nil
             }
         }

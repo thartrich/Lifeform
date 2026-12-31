@@ -196,8 +196,8 @@ extension AreaStore {
     var symbols: [String: String] {
         let first = ["Work": "briefcase", "Personal": "person", "Social": "person.2", "Impact": "globe", "Recreation": "figure.hiking"]
         var found: [String: String] = [:]
-        for area in all where name(of: area) == area { found[area] = first[area] }
-        for area in all where found[area] == nil {
+        for area in every where name(of: area) == area { found[area] = first[area] }
+        for area in every where found[area] == nil {
             let close = SymbolMatcher.ranked(title: name(of: area), line: "")
             let used = Set(found.values)
             found[area] = close.first { !used.contains($0) } ?? first[area] ?? SymbolMatcher.symbols.first { !used.contains($0) }

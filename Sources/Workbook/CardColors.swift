@@ -5,7 +5,7 @@ extension AreaStore {
     func area(named words: String) -> String? {
         let words = words.trimmed
         func isIt(_ name: String) -> Bool { name.localizedCaseInsensitiveCompare(words) == .orderedSame }
-        return all.first { isIt(name(of: $0)) } ?? all.first { isIt($0) }
+        return every.first { isIt(name(of: $0)) } ?? every.first { isIt($0) }
     }
 
     /// The area a card stands for. One that began as an area stays that area

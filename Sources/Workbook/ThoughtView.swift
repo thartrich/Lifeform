@@ -289,7 +289,7 @@ struct ThoughtView: View {
 
     private var pages: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("From your workbook").eyebrow()
+            Text("From your activities").eyebrow()
             ForEach(worked) { page in
                 NavigationLink(value: LifeStop.page(page)) { PageCard(page: page) }.buttonStyle(.plain)
             }

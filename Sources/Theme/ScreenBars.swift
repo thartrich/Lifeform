@@ -144,8 +144,7 @@ struct SaveButton: View {
     }
 }
 
-#if os(iOS)
-/// Moves between Log and Insights, which share a tab on iPhone.
+/// Moves between Log and Insights, which share one place.
 struct LookBackSwitch: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .principal) { LookBackPicker() }
@@ -164,4 +163,3 @@ private struct LookBackPicker: View {
         .fixedSize()
     }
 }
-#endif

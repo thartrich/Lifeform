@@ -35,6 +35,8 @@ enum LifeStop: Hashable {
     case page(WorkbookPage)
     /// By its key, since joint pages have a store of their own.
     case joint(String)
+    /// Every activity, with the pages made in them.
+    case activities
 }
 
 struct LifeStopView: View {
@@ -46,32 +48,57 @@ struct LifeStopView: View {
         case .log(let item): LogItemView(item: item)
         case .page(let page): WorkbookPageView(page: page)
         case .joint(let key): JointPageView(pageKey: key)
+        case .activities: WorkbookView()
         }
     }
 }
 
-/// My designed life and the pages in it. On the Mac each area is a row of the
-/// sidebar. On iPhone the areas open from the list.
+/// The whole life, or one part of it. The parts are in a row at the top,
+/// unless a sidebar already lists them or there's only one.
 struct LifeSection: View {
-    @Bindable private var state = AppState.shared
+    /// The part whose row in an iPad's sidebar this is. nil for Life itself.
+    var row: String?
+
+    private let state = AppState.shared
+    private let areas = AreaStore.shared
+
+    /// Only the row that's showing holds what's open, so two never do at once.
+    private var isShowing: Bool { row == (state.hasSidebar && areas.all.count > 1 ? state.shownPart : nil) }
+
+    private var showsParts: Bool {
+        #if os(macOS)
+        false
+        #else
+        areas.all.count > 1 && !state.hasSidebar
+        #endif
+    }
 
     var body: some View {
-        NavigationStack(path: $state.lifePath) {
+        NavigationStack(path: Binding { isShowing ? state.lifePath : [] } set: { if isShowing { state.lifePath = $0 } }) {
             root.navigationDestination(for: LifeStop.self) { LifeStopView(stop: $0) }
         }
     }
 
     @ViewBuilder
     private var root: some View {
-        #if os(macOS)
-        if let area = state.lifeArea {
-            AreaView(area: area).id(area)
+        if showsParts {
+            page.safeAreaBar(edge: .top) {
+                AreaTabs(selection: Binding { state.shownPart } set: { state.openLife($0) })
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 8)
+            }
+        } else {
+            page
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if let area = row ?? state.shownPart {
+            AreaView(area: area, isFront: true).id(area)
         } else {
             LifeView()
         }
-        #else
-        LifeView()
-        #endif
     }
 }
 
@@ -83,14 +110,14 @@ struct LifeView: View {
     @State private var areas = AreaStore.shared
     @State private var places = LifePlaces.shared
     @Query(sort: \Note.createdAt, order: .reverse) private var notes: [Note]
-    @State private var adding = false
-    @State private var newName = ""
+    @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
+    @State private var arranging = false
     @State private var designing = false
+    @State private var opened: ActivityStart?
 
     /// Pages no area shows, so none can go missing.
-    private var unplaced: [Note] {
-        notes.filter { note in (note.isUnderway || note.isResting) && !note.areas.contains(where: areas.all.contains) }
-    }
+    private var unplaced: [Note] { notes.filter { ($0.isUnderway || $0.isResting) && $0.hasNoPart } }
+    private var begun: [WorkbookPage] { pages.filter { $0.keptAt == nil && $0.hasNoPart } }
 
     var body: some View {
         ScrollView {
@@ -99,16 +126,19 @@ struct LifeView: View {
                     Text(Self.title).font(.lfDisplay)
                     Text(Self.summary).font(.lfCallout).foregroundStyle(.secondary)
                 }
-                VStack(spacing: 14) {
-                    LifeWheel().frame(maxWidth: 420)
-                    Text(areas.all.contains { places.closeness(of: $0) != nil }
-                         ? "The fuller a petal, the closer you feel to the life you want there."
-                         : "Open a petal to set how close it feels to the life you want.")
-                        .font(.lfCallout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                // One or two petals say nothing.
+                if areas.all.count > 2 {
+                    VStack(spacing: 14) {
+                        LifeWheel().frame(maxWidth: 420)
+                        Text(areas.all.contains { places.closeness(of: $0) != nil }
+                             ? "The fuller a petal, the closer you feel to the life you want there."
+                             : "Open a petal to set how close it feels to the life you want.")
+                            .font(.lfCallout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
                 VStack(spacing: 0) {
                     ForEach(areas.all, id: \.self) { area in
                         Rectangle().fill(Theme.line).frame(height: 1)
@@ -117,21 +147,25 @@ struct LifeView: View {
                     }
                     Rectangle().fill(Theme.line).frame(height: 1)
                 }
-                if !unplaced.isEmpty {
+                if !unplaced.isEmpty || !begun.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Under way, without an area").eyebrow()
+                        Text("Under way, for no one part").eyebrow()
                         ForEach(unplaced) { note in
                             NavigationLink(value: LifeStop.log(.note(note))) { ThoughtRow(note: note) }
+                                .buttonStyle(.plain)
+                        }
+                        ForEach(begun) { page in
+                            Button { opened = ActivityStart(activity: page.activity, page: page) } label: { PageCard(page: page) }
                                 .buttonStyle(.plain)
                         }
                     }
                 }
                 if Together.shared.isAvailable { together }
-                Button("Add an area") {
-                    newName = ""
-                    adding = true
+                whole
+                VStack(alignment: .leading, spacing: 14) {
+                    if !areas.aside.isEmpty { AsideParts() }
+                    Button("Add, reorder or set aside a part") { arranging = true }.buttonStyle(.outline)
                 }
-                .buttonStyle(.outline)
             }
             .column()
         }
@@ -145,12 +179,21 @@ struct LifeView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .modifier(DesignTogether(isPresented: $designing, areas: []))
-        .alert("Add an area", isPresented: $adding) {
-            TextField("Name", text: $newName)
-            Button("Cancel", role: .cancel) {}
-            Button("Add") { _ = areas.add(newName) }
-        } message: {
-            Text("A part of your life, such as Home or Learning.")
+        .sheet(item: $opened) { ActivityView(start: $0) }
+        .sheet(isPresented: $arranging) { PartsView() }
+    }
+
+    /// Activities that look at everything at once.
+    private var whole: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("For your whole life").eyebrow()
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
+                ForEach(Activity.offered.filter { $0.home == .wholeLife }) { activity in
+                    Button { opened = ActivityStart(activity: activity) } label: { ActivityCard(activity: activity) }
+                        .buttonStyle(.plain)
+                }
+            }
+            NavigationLink("All activities", value: LifeStop.activities).buttonStyle(.outline).padding(.top, 4)
         }
     }
 

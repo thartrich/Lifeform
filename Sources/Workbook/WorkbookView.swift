@@ -1,55 +1,53 @@
 import SwiftData
 import SwiftUI
 
-/// The workbook: activities to open whenever one fits, pages to pick up again
-/// and pages to reread. Nothing is assigned and nothing is counted.
+/// All activities: ones to open whenever one fits, pages to pick up again and
+/// pages to reread. It opens from Life and from each part of it. Nothing is
+/// assigned and nothing is counted.
 struct WorkbookView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \WorkbookPage.updatedAt, order: .reverse) private var pages: [WorkbookPage]
 
     @State private var areas = AreaStore.shared
-    @Bindable private var state = AppState.shared
+    /// nil shows everything.
+    @State private var area: String?
     @State private var search = ""
     @State private var opened: ActivityStart?
     @State private var letGo: WorkbookPage?
 
-    /// nil shows everything.
-    private var area: String? { state.workbookArea }
-
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("What's calling you today?").font(.lfDisplay)
-                        Text("Open one when it fits. Stop when you like, and pick it up another day.")
-                            .font(.lfCallout)
-                            .foregroundStyle(.secondary)
-                            .lineSpacing(3)
-                    }
-                    AreaTabs(selection: $state.workbookArea, canAdd: true)
-                    if isBrowsing { begun }
-                    if words.isEmpty { life }
-                    ForEach(groups) { group in
-                        section(group.title) { grid(group.activities) }
-                    }
-                    kept
-                    if groups.isEmpty && keptPages.isEmpty { nothing }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("What's calling you today?").font(.lfDisplay)
+                    Text("Open one when it fits. Stop when you like, and pick it up another day.")
+                        .font(.lfCallout)
+                        .foregroundStyle(.secondary)
+                        .lineSpacing(3)
                 }
-                .column()
+                if areas.all.count > 1 { AreaTabs(selection: $area) }
+                if isBrowsing { begun }
+                ForEach(groups) { group in
+                    section(group.title) { grid(group.activities) }
+                }
+                kept
+                if groups.isEmpty && keptPages.isEmpty { nothing }
             }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .background(Paper())
-            .navigationTitle("Workbook")
-            .searchable(text: $search, prompt: "Search activities")
-            .navigationDestination(for: WorkbookPage.self) { WorkbookPageView(page: $0) }
+            .column()
         }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .background(Paper())
+        .navigationTitle("All activities")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .searchable(text: $search, prompt: "Search activities and your pages")
         .sheet(item: $opened) { ActivityView(start: $0) }
         .confirmationDialog("Delete this page?", isPresented: isLettingGo, titleVisibility: .visible, presenting: letGo) { page in
             Button("Delete", role: .destructive) {
-                // My designed life may still have it open.
-                state.lifePath.removeAll { $0 == .page(page) }
+                // It may still be open on top.
+                AppState.shared.lifePath.removeAll { $0 == .page(page) }
                 context.delete(page)
                 try? context.save()
             }
@@ -84,20 +82,6 @@ struct WorkbookView: View {
         }
     }
 
-    // MARK: The area's line
-
-    /// On an area's tab, its own line and the way to its page.
-    @ViewBuilder
-    private var life: some View {
-        if let area {
-            let line = LifeLines.shared.line(for: area).trimmed
-            Button { state.openLife(area) } label: {
-                LifeCard(title: line.isEmpty ? "Open for now" : line, area: area)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
     // MARK: Pages
 
     @ViewBuilder
@@ -128,7 +112,7 @@ struct WorkbookView: View {
         if !keptPages.isEmpty {
             section("Your pages") {
                 ForEach(keptPages) { page in
-                    NavigationLink(value: page) { PageCard(page: page) }
+                    NavigationLink(value: LifeStop.page(page)) { PageCard(page: page) }
                         .buttonStyle(.plain)
                         .contextMenu { deleteButton(page) }
                 }
@@ -182,29 +166,6 @@ struct ActivityGroup: Identifiable {
             }
         }
         return groups.filter { !$0.activities.isEmpty }
-    }
-}
-
-/// The card that opens an area's page in My designed life.
-private struct LifeCard: View {
-    let title: String
-    let area: String
-
-    var body: some View {
-        HStack(spacing: 14) {
-            AreaDot(area: area)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.lfTitle3).multilineTextAlignment(.leading)
-                Text(LifeView.title).font(.lfCallout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.lfCaption).foregroundStyle(.secondary)
-        }
-        .foregroundStyle(Theme.ink)
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SoftFill())
-        .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
 

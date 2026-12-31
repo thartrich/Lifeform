@@ -67,14 +67,14 @@ enum Theme {
         case "Impact": return areaColor((0.32, 0.37, 0.61), (0.63, 0.67, 0.86))
         case "Recreation": return areaColor((0.26, 0.43, 0.25), (0.56, 0.72, 0.55))
         default:
-            let added = AreaStore.shared.all.filter { !["Work", "Personal", "Social", "Impact", "Recreation"].contains($0) }
+            let added = AreaStore.shared.every.filter { !["Work", "Personal", "Social", "Impact", "Recreation"].contains($0) }
             return addedAreaColors[(added.firstIndex(of: name) ?? 0) % addedAreaColors.count]
         }
     }
 
     /// Colors for things that aren't an area, after the ones added areas took.
     static func other(_ index: Int) -> AreaColor {
-        let added = AreaStore.shared.all.filter { !["Work", "Personal", "Social", "Impact", "Recreation"].contains($0) }
+        let added = AreaStore.shared.every.filter { !["Work", "Personal", "Social", "Impact", "Recreation"].contains($0) }
         return addedAreaColors[(added.count + index) % addedAreaColors.count]
     }
 

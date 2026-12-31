@@ -13,8 +13,18 @@ final class AreaStore {
 
     private static let key = "lifeAreas"
     private static let namesKey = "lifeAreaNames"
+    private static let orderKey = "lifeAreaOrder"
+    private static let asideKey = "lifeAreasAside"
 
-    private(set) var all: [String]
+    /// The ones in use, in the person's order.
+    var all: [String] { order.filter { !asideNames.contains($0) } }
+    /// Set aside. They keep their line, pages and days, and can come back.
+    var aside: [String] { order.filter(asideNames.contains) }
+    /// Every one there is, in the order they were added, so a color or symbol
+    /// stays the same however they're arranged.
+    private(set) var every: [String]
+    private var order: [String]
+    private var asideNames: Set<String>
     /// Only the areas that have been renamed.
     private var names: [String: String]
 
@@ -23,8 +33,51 @@ final class AreaStore {
     private init(in defaults: UserDefaults) {
         self.defaults = defaults
         let saved = defaults.stringArray(forKey: Self.key) ?? []
-        all = saved.isEmpty ? ["Work", "Personal", "Social", "Impact", "Recreation"] : saved
+        let every = saved.isEmpty ? ["Work", "Personal", "Social", "Impact", "Recreation"] : saved
+        self.every = every
+        order = Self.arranged(every, by: defaults.stringArray(forKey: Self.orderKey) ?? [])
+        let aside = Set(defaults.stringArray(forKey: Self.asideKey) ?? []).intersection(every)
+        // There's always one to come home to.
+        asideNames = aside.count < every.count ? aside : []
         names = defaults.dictionary(forKey: Self.namesKey) as? [String: String] ?? [:]
+    }
+
+    /// Theirs first, then any the saved order doesn't know.
+    static func arranged(_ every: [String], by order: [String]) -> [String] {
+        var known: [String] = []
+        for area in order where every.contains(area) && !known.contains(area) { known.append(area) }
+        return known + every.filter { !known.contains($0) }
+    }
+
+    /// Moves the ones in use. The ones set aside keep to the end.
+    func move(from places: IndexSet, to place: Int) {
+        var shown = all
+        shown.move(fromOffsets: places, toOffset: place)
+        arrange(shown)
+    }
+
+    func move(_ area: String, by step: Int) {
+        var shown = all
+        guard let from = shown.firstIndex(of: area), shown.indices.contains(from + step) else { return }
+        shown.swapAt(from, from + step)
+        arrange(shown)
+    }
+
+    private func arrange(_ shown: [String]) {
+        order = shown + aside
+        defaults.set(order, forKey: Self.orderKey)
+    }
+
+    /// Takes it out of the way and leaves everything in it. The last one stays.
+    func setAside(_ area: String) {
+        guard all.contains(area), all.count > 1 else { return }
+        asideNames.insert(area)
+        defaults.set(asideNames.sorted(), forKey: Self.asideKey)
+    }
+
+    func bringBack(_ area: String) {
+        guard asideNames.remove(area) != nil else { return }
+        defaults.set(asideNames.sorted(), forKey: Self.asideKey)
     }
 
     /// What the person calls it now.
@@ -36,7 +89,7 @@ final class AreaStore {
     /// Leaves it as it was when the name is empty or another area has it.
     func rename(_ area: String, to name: String) {
         let name = name.trimmed
-        guard !name.isEmpty, !all.contains(where: { $0 != area && isSame(self.name(of: $0), name) }) else { return }
+        guard !name.isEmpty, !every.contains(where: { $0 != area && isSame(self.name(of: $0), name) }) else { return }
         names[area] = name == area ? nil : name
         defaults.set(names, forKey: Self.namesKey)
     }
@@ -49,16 +102,20 @@ final class AreaStore {
     func add(_ name: String) -> String? {
         let name = name.trimmed
         guard !name.isEmpty else { return nil }
-        if let existing = all.first(where: { isSame(self.name(of: $0), name) }) { return existing }
+        if let existing = every.first(where: { isSame(self.name(of: $0), name) }) {
+            bringBack(existing)
+            return existing
+        }
         // A renamed area still holds its first name, so this one needs another.
         var area = name
-        while all.contains(where: { isSame($0, area) }) { area += " 2" }
+        while every.contains(where: { isSame($0, area) }) { area += " 2" }
         if area != name {
             names[area] = name
             defaults.set(names, forKey: Self.namesKey)
         }
-        all.append(area)
-        defaults.set(all, forKey: Self.key)
+        every.append(area)
+        defaults.set(every, forKey: Self.key)
+        arrange(all + [area])
         return area
     }
 }
@@ -130,19 +187,27 @@ struct AreaTabs: View {
     @State private var adding = false
     @State private var newName = ""
 
+    /// One that's set aside still has a tab while it's showing.
+    private var shown: [String] { store.all + [selection].compactMap { $0 }.filter { !store.all.contains($0) } }
+
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                tab("All", isOn: selection == nil) { selection = nil }
-                ForEach(store.all, id: \.self) { area in
-                    tab(store.name(of: area), isOn: selection == area, color: Theme.area(area)) { selection = area }
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    tab("All", isOn: selection == nil) { selection = nil }.id("")
+                    ForEach(shown, id: \.self) { area in
+                        tab(store.name(of: area), isOn: selection == area, color: Theme.area(area)) { selection = area }.id(area)
+                    }
+                    if canAdd { addButton }
                 }
-                if canAdd { addButton }
+                .padding(.vertical, 1)
             }
-            .padding(.vertical, 1)
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            // One opened from the wheel or another page may be out of sight.
+            .onAppear { reader.scrollTo(selection ?? "", anchor: .center) }
+            .onChange(of: selection) { _, area in withAnimation { reader.scrollTo(area ?? "", anchor: .center) } }
         }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
         .alert("Add an area", isPresented: $adding) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) {}

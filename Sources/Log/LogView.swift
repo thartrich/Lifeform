@@ -42,9 +42,7 @@ struct LogView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Paper())
             .navigationTitle("Log")
-            #if os(iOS)
             .toolbar { LookBackSwitch() }
-            #endif
             .navigationDestination(for: LogItem.self) { LogItemView(item: $0) }
             // A thought's page leads to its workbook pages here, too.
             .navigationDestination(for: LifeStop.self) { LifeStopView(stop: $0) }

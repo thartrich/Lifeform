@@ -41,10 +41,10 @@ extension Notification.Name {
     static let openMainWindow = Notification.Name("Lifeform.openMainWindow")
 }
 
-/// The places in the app: rows of the Mac sidebar, tabs on iPhone. An iPhone
-/// shows five tabs, so Log and Insights share one.
+/// The places in the app: tabs on iPhone, rows of the sidebar on Mac and iPad.
+/// Log and Insights share one, with a switch between them.
 enum AppSection: String, CaseIterable, Identifiable {
-    case today, season, workbook, log, insights, life
+    case today, life, season, log, insights
 
     var id: Self { self }
     var title: String { self == .life ? "My designed life" : rawValue.capitalized }
@@ -53,7 +53,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .today: "sunrise"
         case .season: "leaf"
-        case .workbook: "book.pages"
         case .log: "book.closed"
         case .insights: "sparkles"
         case .life: "circle.grid.cross"
@@ -83,27 +82,31 @@ final class AppState {
     var section: AppSection = .today {
         didSet { if section == .log || section == .insights { lookBack = section } }
     }
-    /// The half of iPhone's shared tab that was showing last.
+    /// Whichever of Log and Insights was showing last.
     private(set) var lookBack: AppSection = .log
-    /// The area picked in the Mac sidebar. nil is the whole life.
+    /// The part of life that was chosen. nil is the whole life.
     private(set) var lifeArea: String?
-    /// What's open on top of My designed life.
+    /// The part of life that's showing. With only one, Life opens on it.
+    var shownPart: String? {
+        let parts = AreaStore.shared.all
+        return parts.count == 1 ? parts.first : lifeArea.flatMap { parts.contains($0) ? $0 : nil }
+    }
+    /// What's open on top of it.
     var lifePath: [LifeStop] = []
-    /// The Workbook's tab. nil shows everything.
-    var workbookArea: String?
+    /// An iPad's tab bar is open as a sidebar, which lists the parts itself.
+    var hasSidebar = false
     /// The area Log is showing. nil shows every entry.
     var logArea: String?
     /// Log shows only milestones.
     var logMilestones = false
 
-    /// Goes to an area's page, or to the whole life.
+    /// Goes to an area's page, or to the whole life. One that's set aside
+    /// opens on top, since it has no place of its own.
     func openLife(_ area: String?) {
-        #if os(macOS)
-        lifeArea = area
-        lifePath = []
-        #else
-        lifePath = area.map { [.area($0)] } ?? []
-        #endif
+        let store = AreaStore.shared
+        let isAside = area.map(store.aside.contains) ?? false
+        lifeArea = isAside ? nil : area
+        lifePath = isAside ? [.area(area ?? "")] : []
         section = .life
     }
 
@@ -132,11 +135,6 @@ final class AppState {
     func openJoint(_ page: JointPage) {
         openLife(Together.shared.areas(of: page).first)
         lifePath.append(.joint(page.key))
-    }
-
-    func openWorkbook(_ area: String?) {
-        workbookArea = area
-        section = .workbook
     }
 
     func openLog(_ area: String?, milestones: Bool = false) {

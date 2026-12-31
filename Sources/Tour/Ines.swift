@@ -231,9 +231,9 @@ enum Ines {
 
     static let sorting = TourMoment(
         id: "sorting", date: "Sunday, October 18", title: "She sorts her work by hand",
-        story: "“I hate my job” turns out to be too simple. She opens an activity in the Workbook to look closer.",
+        story: "“I hate my job” turns out to be too simple. She opens an activity from the Work page to look closer.",
         steps: [
-            TourStep(caption: "Every card is a part of her work.", detail: "She moves each one to where it belongs.", device: .mac, place: "Workbook", screen: [
+            TourStep(caption: "Every card is a part of her work.", detail: "She moves each one to where it belongs.", device: .mac, place: "Work", screen: [
                 .label("Sort the cards"),
                 .title("Why do you do each part of your work?"),
                 .piles([
@@ -243,7 +243,7 @@ enum Ines {
                 ]),
                 .buttons("Next"),
             ]),
-            TourStep(caption: "She picks one to do more of.", detail: "It isn't the one she expected.", device: .mac, place: "Workbook", screen: [
+            TourStep(caption: "She picks one to do more of.", detail: "It isn't the one she expected.", device: .mac, place: "Work", screen: [
                 .label("More of this"),
                 .title("Which would you like to do more of?"),
                 .choices([TourOption(title: "Calming someone nervous"), TourOption(title: chosen)], on: 1),
@@ -251,7 +251,7 @@ enum Ines {
                 .answer("People light up when it works again."),
                 .buttons("Next"),
             ]),
-            TourStep(caption: "Every activity ends with one small thing.", detail: "She can carry it into her next practice.", device: .mac, place: "Workbook", screen: [
+            TourStep(caption: "Every activity ends with one small thing.", detail: "She can carry it into her next practice.", device: .mac, place: "Work", screen: [
                 .label("One small thing"),
                 .title("What's one way to give it more room this week?"),
                 .quoted(chosen, note: "You chose"),
