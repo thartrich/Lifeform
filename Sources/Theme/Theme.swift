@@ -78,6 +78,9 @@ enum Theme {
         return addedAreaColors[(added.count + index) % addedAreaColors.count]
     }
 
+    /// For the area Ines adds in the tour, whatever this person has added.
+    static var firstAdded: AreaColor { addedAreaColors[0] }
+
     private static let addedAreaColors: [AreaColor] = [
         areaColor((0.52, 0.32, 0.52), (0.76, 0.62, 0.76)),
         areaColor((0.17, 0.40, 0.60), (0.55, 0.70, 0.84)),

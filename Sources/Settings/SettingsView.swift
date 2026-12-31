@@ -191,6 +191,7 @@ struct SettingsView: View {
         section("Welcome", footer: "Trying it as a new person starts with nothing filled in and saves nothing. Your principles, season and entries stay as they are.") {
             CardGroup {
                 welcomeRow("How Lifeform works", .intro)
+                welcomeRow("See three months with Lifeform", .tour)
                 welcomeRow("Go through setup again", .setup)
                 welcomeRow("Try it as a new person", .tryAsNew)
             }

@@ -223,6 +223,7 @@ struct RootView: View {
         case .intro: WelcomeView(mode: .intro)
         case .setup: WelcomeView(mode: .setup)
         case .tryAsNew: WelcomeView(mode: .tryAsNew)
+        case .tour: TourView()
         case .practice: PracticeView()
         case .close: CurrentCloseView()
         }

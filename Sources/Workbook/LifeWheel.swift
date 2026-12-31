@@ -67,7 +67,7 @@ struct LifeWheel: View {
 
 /// One petal. Its symbol and name are drawn twice, in color on the pale petal
 /// and in white on the filled part, so they stay readable wherever it stops.
-private struct Petal: View {
+struct Petal: View {
     let outline: PetalOutline
     let name: String
     let symbol: String
@@ -133,7 +133,7 @@ private struct Petal: View {
     }
 }
 
-private struct PetalShape: Shape {
+struct PetalShape: Shape {
     let outline: PetalOutline
     var level: Double
 

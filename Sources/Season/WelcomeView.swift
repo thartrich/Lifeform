@@ -69,6 +69,7 @@ struct IntroView: View {
     let finish: () -> Void
 
     @State private var page = 0
+    @State private var touring = false
 
     var body: some View {
         ZStack {
@@ -91,6 +92,18 @@ struct IntroView: View {
             }
         }
         .animation(.easeInOut(duration: 0.35), value: page)
+        #if os(iOS)
+        .fullScreenCover(isPresented: $touring) { TourView(ending: continues ? "Start mine" : "Done") }
+        #else
+        .sheet(isPresented: $touring) { TourView(ending: continues ? "Start mine" : "Done") }
+        #endif
+    }
+
+    /// A look at someone else's three months before starting their own.
+    private var tour: some View {
+        Button("See three months with Lifeform", systemImage: "play.circle") { touring = true }
+            .buttonStyle(OutlineButtonStyle(isSmall: true))
+            .padding(.top, 8)
     }
 
     @ViewBuilder
@@ -108,6 +121,7 @@ struct IntroView: View {
                     .fontWeight(.regular)
                     .lineSpacing(5)
                     .foregroundStyle(.secondary)
+                tour
             }
         case 1:
             VStack(alignment: .leading, spacing: 20) {
@@ -148,6 +162,7 @@ struct IntroView: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, 8)
                 }
+                tour
             }
         }
     }

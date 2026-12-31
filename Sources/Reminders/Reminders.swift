@@ -66,6 +66,8 @@ enum AppSheet: String, Identifiable {
     case welcome, practice, close
     /// The welcome again, opened from Settings.
     case intro, setup, tryAsNew
+    /// Three months of an invented person.
+    case tour
     var id: String { rawValue }
 }
 
