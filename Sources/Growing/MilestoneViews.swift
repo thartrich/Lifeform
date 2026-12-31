@@ -521,6 +521,7 @@ struct PastSeasonView: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var notes: [Note]
     @Query private var seasons: [Season]
+    @State private var isSharing = false
 
     /// It rests while another is lived, and waits as it was.
     private var waiting: some View {
@@ -544,12 +545,16 @@ struct PastSeasonView: View {
             VStack(alignment: .leading, spacing: 32) {
                 SeasonStoryView(season: season, notes: notes)
                 if season.isResting { waiting }
+                if season.endedAt != nil {
+                    Button("Share a card…") { isSharing = true }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                }
             }
             .column()
         }
             .scrollEdgeEffectStyle(.soft, for: .top)
             .background(Paper())
             .navigationTitle(season.title)
+            .sheet(isPresented: $isSharing) { ShareSeasonView(season: season) }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

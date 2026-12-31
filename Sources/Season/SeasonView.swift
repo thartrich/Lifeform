@@ -20,6 +20,7 @@ struct SeasonView: View {
     @State private var isFeeling = false
     @State private var showsCare = false
     @State private var lookingBack: Season?
+    @State private var sharing: Season?
 
     private var season: Season? { seasons.first { $0.isOpen } }
     private var resting: [Season] { seasons.filter(\.isResting) }
@@ -56,6 +57,7 @@ struct SeasonView: View {
             }
         }
         .sheet(item: $lookingBack) { SeasonWeekView(season: $0) }
+        .sheet(item: $sharing) { ShareSeasonView(season: $0) }
     }
 
     private var noSeason: some View {
@@ -93,7 +95,10 @@ struct SeasonView: View {
             .tint(Theme.tealLabel)
 
             VStack(alignment: .leading, spacing: 18) {
-                Button("Edit the season") { editing = .edit }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                WrapLayout(spacing: 10) {
+                    Button("Edit the season") { editing = .edit }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                    Button("Share a card…") { sharing = season }.buttonStyle(OutlineButtonStyle(isSmall: true))
+                }
                 Text("Has something else come up?").font(.lfBodyMedium).padding(.top, 8)
                 Text("Something small can have its own page, and this season stays. If it's bigger, let this one rest, just as it is, and begin another. Or close it, if it's done.")
                     .font(.lfCallout)

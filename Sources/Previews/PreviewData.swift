@@ -101,6 +101,7 @@ enum PreviewData {
 #Preview("Today") { TodayView().modelContainer(PreviewData.container) }
 #Preview("Practice") { PracticeView().modelContainer(PreviewData.container) }
 #Preview("Evening close") { CloseView(entry: PreviewData.sampleEntry).modelContainer(PreviewData.container) }
+#Preview("Share a card") { ShareSeasonView(season: (try? PreviewData.container.mainContext.fetch(FetchDescriptor<Season>()))!.first!).modelContainer(PreviewData.container) }
 #Preview("Season") { NavigationStack { SeasonView() }.modelContainer(PreviewData.container) }
 #Preview("New season") { SeasonSetupView().modelContainer(PreviewData.container) }
 #Preview("Welcome") { WelcomeView(mode: .tryAsNew).modelContainer(PreviewData.container) }
